@@ -30,6 +30,9 @@ def generated():
         body = re.sub(re.escape(BEGIN) + r'.*?' + re.escape(END), '', old, count=1, flags=re.S)
         result[path] = block + body.rstrip() + '\n'
     manifest = (ROOT / 'manifest.lua').read_text(encoding='utf-8')
+    refs = re.findall(r'\bRef = "([^"]+)"', manifest)
+    if len(refs) != 4 or not all(re.fullmatch(r'[a-f0-9]{40}', ref) for ref in refs):
+        raise SystemExit('All four active platform routes must pin immutable commit SHAs')
     manifest = manifest[manifest.index('return {') + len('return '):].strip()
     result['loader.lua'] = re.sub(r'(?s)(-- BEGIN INLINE MANIFEST.*?\n)local manifest = .*?\n(-- END INLINE MANIFEST)',
                                 lambda m: m[1] + 'local manifest = ' + manifest + '\n' + m[2], result['loader.lua'])

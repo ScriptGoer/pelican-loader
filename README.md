@@ -10,10 +10,12 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-lo
 
 | Game/place | Route | Pinned release |
 |---|---|---|
-| FF3 live `82866880824588` | Casual Auto QB; LOS/movement gates and blacklist | V26.22 (`9383239`) |
-| FF3 practice `81310542478972` | Separate manual practice baseline | `v13` |
-| Threshold lobby `78453398695059` | Opt-in feature menu | `threshold-v1` |
-| Threshold Chase `129085487311457` | Same menu; Eli/Scrow phase-aware features | `threshold-v1` |
+| FF3 live `82866880824588` | Casual Auto QB; LOS/movement gates and blacklist | V26.22 + native UI (`86c90f8`) |
+| FF3 practice `81310542478972` | Separate manual practice baseline | V13 + native UI (`86c90f8`) |
+| Threshold lobby `78453398695059` | Opt-in feature menu | Threshold V1 + native UI (`86c90f8`) |
+| Threshold Chase `129085487311457` | Same menu; Eli/Scrow phase-aware features | Threshold V1 + native UI (`86c90f8`) |
+
+All active routes pin the same immutable native UI payload. Original release tags remain preserved. [Migration release notes and review entry](RELEASE_NOTES.md).
 
 Unknown places load nothing. Threshold universe ID is unverified and is not assumed. Reexecution requires confirmed cleanup of the previous controller.
 
