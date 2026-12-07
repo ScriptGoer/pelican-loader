@@ -1,0 +1,58 @@
+"""Generate standalone runtime blocks, synchronize the manifest, and hash release files."""
+from pathlib import Path
+import argparse
+import hashlib
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+BEGIN, END = '-- BEGIN GENERATED PLATFORM\n', '-- END GENERATED PLATFORM\n'
+TARGETS = ['loader.lua', 'games/ff3/auto_qb.lua', 'games/ff3/practice.lua',
+           'games/ff3/live.lua', 'games/ff3/mobile_jump.lua',
+           'games/threshold/init.lua', 'games/threshold/farm.lua',
+           'games/threshold/navigator.lua', 'games/threshold/roller_fast.lua',
+           'games/threshold/roller_ui.lua', 'diagnostics/ff3_los_search.lua',
+           'diagnostics/ff3_los_trace.lua', 'diagnostics/ff3_stats_recorder.lua',
+           'diagnostics/yuna_gui_recorder.lua']
+
+def release_paths():
+    paths = list(ROOT.glob('*.lua')) + [p for p in ROOT.glob('*.md') if p.name != 'AGENTS.md']
+    paths += [ROOT / '.gitignore', ROOT / '.gitattributes']
+    for folder in ('shared', 'games', 'diagnostics', 'tools', 'tests', '.github'):
+        paths += [p for p in (ROOT / folder).rglob('*') if p.is_file() and '__pycache__' not in p.parts]
+    return sorted(set(paths), key=lambda p: p.relative_to(ROOT).as_posix())
+
+def generated():
+    runtime = (ROOT / 'shared/platform.lua').read_text(encoding='utf-8').rstrip()
+    block = BEGIN + 'local PelicanUI = (function()\n' + runtime + '\nend)()\n' + END
+    result = {}
+    for path in TARGETS:
+        old = (ROOT / path).read_text(encoding='utf-8')
+        body = re.sub(re.escape(BEGIN) + r'.*?' + re.escape(END), '', old, count=1, flags=re.S)
+        result[path] = block + body.rstrip() + '\n'
+    manifest = (ROOT / 'manifest.lua').read_text(encoding='utf-8')
+    manifest = manifest[manifest.index('return {') + len('return '):].strip()
+    result['loader.lua'] = re.sub(r'(?s)(-- BEGIN INLINE MANIFEST.*?\n)local manifest = .*?\n(-- END INLINE MANIFEST)',
+                                lambda m: m[1] + 'local manifest = ' + manifest + '\n' + m[2], result['loader.lua'])
+    return result
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--check', action='store_true')
+    args = parser.parse_args()
+    failures = []
+    for path, expected in generated().items():
+        target = ROOT / path
+        if args.check:
+            if target.read_bytes() != expected.encode(): failures.append(path)
+        else: target.write_bytes(expected.encode())
+    hashes = ''.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.relative_to(ROOT).as_posix() + '\n' for p in release_paths())
+    target = ROOT / 'SHA256SUMS'
+    if args.check:
+        if target.read_bytes() != hashes.encode(): failures.append('SHA256SUMS')
+        if failures: raise SystemExit('Generated files out of date: ' + ', '.join(failures))
+        print('Runtime blocks, inline manifest and all release checksums verified')
+    else:
+        target.write_bytes(hashes.encode())
+        print(f'Generated {len(TARGETS)} standalone chunks; hashed {len(release_paths())} files')
+
+if __name__ == '__main__': main()

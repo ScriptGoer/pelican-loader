@@ -1,0 +1,33 @@
+name: Desktop and mobile compatibility
+on:
+  push:
+  pull_request:
+jobs:
+  controlled-tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install verified Luau 0.749
+        shell: python
+        run: |
+          import hashlib, io, pathlib, sys, urllib.request, zipfile
+          platform = 'windows' if sys.platform == 'win32' else 'ubuntu'
+          hashes = {'windows': '69801e99955eb93a9cb01c74d6deb6ab289f80d61fe53a46c2d09abb75a17327', 'ubuntu': 'f568cabf32f3ab69ce164de023cc0a089027092395b03ac66ec7093570f11bc4'}
+          data = urllib.request.urlopen(f'https://github.com/luau-lang/luau/releases/download/0.749/luau-{platform}.zip', timeout=60).read()
+          assert hashlib.sha256(data).hexdigest() == hashes[platform]
+          root = pathlib.Path('.tools/luau')
+          root.mkdir(parents=True, exist_ok=True)
+          archive = zipfile.ZipFile(io.BytesIO(data))
+          assert all('/' not in name and '\\' not in name for name in archive.namelist())
+          archive.extractall(root)
+          for path in root.iterdir(): path.chmod(0o755)
+      - name: Check generated runtime, routes and checksums
+        run: python tools/build.py --check
+      - name: Compile and run controlled behavior tests
+        run: python tools/test.py

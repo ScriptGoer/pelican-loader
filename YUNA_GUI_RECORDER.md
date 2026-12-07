@@ -1,9 +1,11 @@
 # Yuna GUI interaction recorder V2
 
+The maintained source uses the [shared desktop/mobile interface](PLATFORM_SUPPORT.md). Historical tags preserve their original compact UI; the diagnostic/recording behavior stays separate from normal loader routing.
+
 Standalone, opt-in observation tool for the observed FF3 live place. It can run alongside Auto QB and the stats recorder. It does not change the loader, Auto QB or Yuna settings. The user chose this capture workflow instead of the source-dependent auto-config approach.
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/yuna-gui-recorder-v2/diagnostics/yuna_gui_recorder.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/diagnostics/yuna_gui_recorder.lua"))()
 ```
 
 ## Capture the startup sequence

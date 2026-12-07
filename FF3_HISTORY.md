@@ -1,5 +1,7 @@
 # FF3 V26.4: retained history and optional private JSONBin sync
 
+The [desktop/mobile interface](PLATFORM_SUPPORT.md) keeps window preferences in a separate `pelican_ui_v1.json` file. It does not move history or credentials into UI configuration. Existing history and sync controls remain available in the native panel.
+
 V26.21 fixes stale final-rejection metrics and retains bounded per-receiver mode-attempt diagnostics. Passing rules remain unchanged. [Current evidence behavior](FF3_FINAL_EVIDENCE.md).
 
 V26.20 improves challenger scheduling within the existing native budgets and adds local target identity mapping. [Current planning behavior and limits](FF3_FRAME_REVIEW.md).

@@ -1,5 +1,7 @@
 # FF3 V26.15: native covered Jump and compact competitive profile
 
+The maintained loader and competitive entry now share [native PC/mobile controls](PLATFORM_SUPPORT.md). This profile's mechanics remain shared; the desktop view uses readable panels and keyboard report/reload controls. Historical compact positioning below does not constrain the new desktop layout.
+
 V26.21 fixes stale final-rejection metrics and retains bounded per-receiver mode-attempt diagnostics. Passing rules remain unchanged. [Current evidence behavior](FF3_FINAL_EVIDENCE.md).
 
 V26.20 improves challenger scheduling within the existing native budgets and adds local target identity mapping. [Current planning behavior and limits](FF3_FRAME_REVIEW.md).

@@ -1,5 +1,7 @@
 # FF3 Auto QB: adaptive Bullet power and retained history
 
+Loader V3 adds a [native desktop/mobile interface](PLATFORM_SUPPORT.md) around these mechanics. Desktop controls start expanded; mobile controls remain foldable. **STOP** ends the session, **RELOAD** or F6 requests confirmed teardown/reload, and F8 copies the report. Position references below describe the historical compact layout; use the same named controls in the new panel.
+
 V26.22 adds a TRUST-only ordinary Bullet/Dime exception for a trailing corner
 with at least four studs of current and projected separation and no over-top
 safety. It admits a terminal catch contest while preserving earlier path checks,

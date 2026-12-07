@@ -1,6 +1,6 @@
 # Threshold usage and release evidence
 
-Run the normal loadstring in the lobby or Chase. Tap THRESHOLD to expand/collapse its small list. Choosing a feature collapses the list; the top-right red dot stops the complete session and opens the final report/copy view.
+Run the normal loadstring in the lobby or Chase. Click/tap THRESHOLD to expand/collapse its feature list. Choosing a feature collapses the list; **STOP ALL** stops the complete session and opens the final loader report/copy view. Desktop panels support mouse dragging, resizing and F8 report copy; mobile keeps touch controls. See [platform configuration and validation](PLATFORM_SUPPORT.md).
 
 - **FARM:** preserved v6.1 lobby → Eli keys/gate → Continue → Scrow real clues/keypad → reward/return/repeat. Explicit selection required. Hidden supply containers, acknowledgements, dynamic digits, and death/respawn recovery remain. Missing-key auto-rejoin stays OFF. Working file read/write and teleport queue are required before movement starts.
 - **NAV / ESP:** phase-aware objective/monster ESP, route arrow, target selection, and fullbright from navigator v3. Lobby selection arms for Chase, without inactive-world markers. Gameplay navigation can run manually without resume APIs. It does not move the character.

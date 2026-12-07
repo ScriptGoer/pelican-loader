@@ -1,9 +1,11 @@
 # FF3 mobile jump width helper
 
+The maintained source uses the [shared desktop/mobile interface](PLATFORM_SUPPORT.md). Historical tags preserve their original compact UI. On PC the touch jump helper returns a clean, stopped `NOT_APPLICABLE_DESKTOP` controller without waiting for touch controls.
+
 Optional local layout helper, independent of Auto QB, LOS diagnostics, and Yuna:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/ff3-mobile-jump-v1/games/ff3/mobile_jump.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/games/ff3/mobile_jump.lua"))()
 ```
 
 Run in FF3 live on a touch device. It doubles the existing native jump button's width toward the left, covering more of the gap beneath Block. Its right edge, height, and vertical position stay fixed. Block/Dive, jump settings, and the native button's input handler are not modified; no extra input interception or jump requests are added. The native jump image stretches with its button.

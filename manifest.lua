@@ -1,8 +1,9 @@
 -- Declarative exact-place routes; kept inline in loader.lua to avoid an extra request.
 -- Threshold universe is unverified. Each game retains its own pinned module release.
 return {
-    Schema = 2,
-    LoaderVersion = "PELICAN_LOADER_V2",
+    Schema = 3,
+    LoaderVersion = "PELICAN_LOADER_V3",
+    PlatformUI = "PELICAN_UI_V1",
     DefaultRef = "v13",
     BaseUrl = "https://raw.githubusercontent.com/ScriptGoer/pelican-loader",
     ObservedFF3Universe = 9908641400,
@@ -29,3 +30,4 @@ return {
         },
     },
 }
+

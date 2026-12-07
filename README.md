@@ -1,5 +1,7 @@
 # Pelican multi-game loader
 
+**Native PC and mobile interface:** Loader V3 detects the device, provides mouse/keyboard desktop panels and responsive touch panels, and shares the same game logic. Desktop supports dragging, resizing, wheel scrolling, Right Shift to fold, F8 report copy, and Auto QB F6 reload. Window preferences are stored separately per platform. [Controls, configuration, architecture, tests and device validation limits](PLATFORM_SUPPORT.md).
+
 One entry point automatically selects FF3 or Threshold from observed PlaceIds.
 
 ```lua
@@ -35,4 +37,4 @@ Historical stats/GUI diagnostics are separate tools, not regular-loader dependen
 
 Copy reports before leaving Roblox. Clipboard success indicates API acceptance, not iOS readback. Local tests do not prove in-game performance or mechanics. V15.4 is user-reported working; V16 is withdrawn; V26 risk quality, exact overthrow causes, close-power compatibility, Goal direction, catches and iPhone performance remain unverified in Roblox.
 
-Only runtime source, instructions, and checksums are public. Original handoffs, gameplay reports, test harnesses, and supplied paid-source attachments remain outside this distribution. No credentials or private keys are included.
+Runtime source, instructions, release checksums, and the controlled platform compatibility suite are public. Original handoffs, gameplay reports, historical gameplay harnesses, and supplied paid-source attachments remain outside this distribution. No credentials or private keys are included.
