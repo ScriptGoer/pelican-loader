@@ -122,7 +122,10 @@ for _,mode in ipairs({'Desktop','Mobile'}) do
         local sentinel={Enabled=true,LockedOnto='Yuna-owned',Angle=32};s.env.Yuna=sentinel
         getconnections=function() error('Reflection forbidden') end
         local c=assert(loadstring(Sources['games/ff3/auto_qb.lua']))({UI={Persist=false},FF3Options={AdaptiveAngle=false,History={Enabled=false},Engine={Persist=false}},RegisterCleanup=function() end})
-        local shot,why=c.PreviewReceiver(wr,'Bullet');assert(shot,why);assert(shot.arrival and shot.velocity and shot.time>0)
+        for _,variant in ipairs({'Bullet','Fit','Dime','CoverageJump'}) do
+            local shot,why=c.PreviewReceiver(wr,variant);assert(shot,variant..': '..tostring(why));assert(shot.arrival and shot.velocity and shot.time>0)
+            assert(c.Engine.q.AutoThrowType.Enabled==true and c.Engine.q.SelectedType=='Bullet','Private transaction not restored')
+        end
         assert(c.Engine.q.Locked==nil or c.Engine.q.Locked==false);assert(sentinel.Angle==32 and sentinel.LockedOnto=='Yuna-owned')
         assert(#packets==0);assert(c.Stop('TEST'));getconnections=nil;assert(Mock.connections()==0)
     end)
