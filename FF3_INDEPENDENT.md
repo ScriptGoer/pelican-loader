@@ -9,6 +9,11 @@ upvalues, hook functions, replace getters, read Yuna's settings or launch Yuna.
 The competitive entry uses the same independent live engine with its existing
 league profile.
 
+The active module payload is immutable commit
+`c06fe49091fb3720e0478aa6d8e5d78bf3d3a9ab`. The maintained `games/ff3/live.lua`
+compatibility entry also delegates to the independent controller; historical
+wrapper implementations remain available only in their older release snapshots.
+
 The supplied readable attachment was inspected locally for the historical
 launch convention and request shape. Its source, UI library, credentials and
 other features are not included in the repository. The new solver implements
@@ -87,7 +92,7 @@ reads no Yuna source and changes no settings. It disconnects after the bounded
 duration. A zero-duration invocation samples once for controlled tests. Its
 retained report is `getgenv().PELICAN_FF3_ENGINE_PROBE_REPORT`.
 
-Local validation: 104 tests pass, including a 90-scenario physics sweep (80
+Local validation: 105 tests pass, including a 90-scenario physics sweep (80
 modeled interceptions within 0.001 studs, 10 controlled rejections), actual live
 planner previews without any Yuna instance/reflection APIs, explicit practice
 transport, state rebinding/ambiguity/caps, manual-input priority, persistence,

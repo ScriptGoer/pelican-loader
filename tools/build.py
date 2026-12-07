@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BEGIN, END = '-- BEGIN GENERATED PLATFORM\n', '-- END GENERATED PLATFORM\n'
 CORE_BEGIN, CORE_END = '-- BEGIN GENERATED FF3 ENGINE\n', '-- END GENERATED FF3 ENGINE\n'
 TARGETS = ['loader.lua', 'games/ff3/auto_qb.lua', 'games/ff3/practice.lua',
-           'games/ff3/live.lua', 'games/ff3/mobile_jump.lua',
+           'games/ff3/mobile_jump.lua',
            'games/threshold/init.lua', 'games/threshold/farm.lua',
            'games/threshold/navigator.lua', 'games/threshold/roller_fast.lua',
            'games/threshold/roller_ui.lua', 'diagnostics/ff3_los_search.lua',

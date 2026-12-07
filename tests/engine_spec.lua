@@ -163,3 +163,9 @@ for _,place in ipairs({82866880824588,81310542478972}) do
         assert(c.Stop('TEST') and c.IsClean and Mock.connections()==0)
     end)
 end
+test('maintained legacy live entry delegates to the independent controller',function()
+    local s,me,wr,tool,remote,packets=scene()
+    local c=assert(loadstring(Sources['games/ff3/live.lua']))({SourceMode='BUNDLED',Sources=Sources,UI={Persist=false},FF3Options={History={Enabled=false},Engine={Persist=false}}})
+    assert(c.Version=='PELICAN_FF3_V27');contains(c.GetReport(),'YUNA_DEPENDENCY|NONE')
+    assert(#game.Fetches==0 and #packets==0 and c.Stop('TEST') and Mock.connections()==0)
+end)
