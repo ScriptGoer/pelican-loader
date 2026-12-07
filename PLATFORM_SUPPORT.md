@@ -1,5 +1,7 @@
 # Desktop and mobile support
 
+FF3 V27 now uses a [Pelican-owned engine](FF3_INDEPENDENT.md) in the shared desktop/mobile interface. The preserved V13 practice-wrapper references in the original migration audit below are historical; the active practice controller is now independent and manual.
+
 Pelican Loader V3 uses the same game modules and lifecycle on PC and mobile.
 The shared interface runtime lives in `shared/platform.lua`. `tools/build.py`
 embeds an identical copy in each standalone UI entry point, avoiding an extra

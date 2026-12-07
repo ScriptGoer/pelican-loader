@@ -313,855 +313,470 @@ end
 return UI
 end)()
 -- END GENERATED PLATFORM
--- PELICAN FF3 PRACTICE V13: preserved V3 held-target/manual-release control.
--- Proven baseline: supplied practice V3 115/115 HUD agreement; throw destination unverified.
--- No automatic activation, synthetic taps, remotes, global hooks or anti-tamper changes.
--- Only the positively controlled historical target4/getter14 practice layout is enabled.
-local loaderContext=...
-local VERSION='PELICAN_FF3_V13'
-if game.PlaceId~=81310542478972 or game.GameId~=9908641400 then
- error('PELICAN practice route requires exact known FF3 practice place/universe')
+-- BEGIN GENERATED FF3 ENGINE
+local PelicanBallistics = (function()
+-- Pelican-owned projectile interception. No game services, source inspection or I/O.
+local B = {Version = 'PELICAN_BALLISTICS_V1'}
+local function finite(n) return type(n)=='number' and n==n and math.abs(n)<math.huge end
+local function valid(v) return (typeof(v)=='Vector3' or type(v)=='table') and finite(v.X) and finite(v.Y) and finite(v.Z) end
+local function norm(x,y,z)
+    local m=math.sqrt(x*x+y*y+z*z)
+    if m<1e-8 then return nil end
+    return x/m,y/m,z/m
 end
-local function cancelled()
- return loaderContext and type(loaderContext.IsCancelled)=='function' and loaderContext.IsCancelled()
+local function root(fn,lo,hi,flo)
+    for _=1,40 do
+        local mid=(lo+hi)*.5;local f=fn(mid)
+        if f==nil then return nil end
+        if (f>=0)==(flo>=0) then lo=mid;flo=f else hi=mid end
+    end
+    return (lo+hi)*.5
 end
-local function runtimeError(message)
- if loaderContext and type(loaderContext.ReportRuntimeError)=='function' then
-  pcall(loaderContext.ReportRuntimeError,tostring(message))
- end
-end
-local Players=game:GetService('Players')
-local Run=game:GetService('RunService')
-local me=Players.LocalPlayer
-local pg=me and me:FindFirstChild('PlayerGui')
-local readyDeadline=os.clock()+10
-while not pg and os.clock()<readyDeadline and not cancelled() do
- task.wait(.1);pg=me and me:FindFirstChild('PlayerGui')
-end
-if not pg or cancelled() then error('PELICAN practice PlayerGui readiness cancelled/unavailable') end
--- Stop prior instrumented probes and require their cleanup acknowledgement.
-local previousNames={'PELICAN_YUNA_RETURN_TRACE','PELICAN_YUNA_CONTROL_TEST',
- 'PELICAN_FF3_PRACTICE_V13','PELICAN_FF3_LIVE_V13','PELICAN_FF3_LIVE'}
-for i=1,12 do previousNames[#previousNames+1]='PELICAN_FF3_LIVE_V'..i end
-for _,oldName in ipairs(previousNames) do
- local previous=pg:FindFirstChild(oldName)
- if previous then
-  local e=previous:FindFirstChild('Stop')
-  if e and e:IsA('BindableEvent') then e:Fire();task.wait(.15) end
-  if previous:GetAttribute('WrapperAbsent')~=true then
-   error('PELICAN previous selector cleanup unverified; practice start cancelled')
-  end
-  previous:Destroy()
- end
-end
-for _,name in ipairs({'PELICAN_YUNA_SELECTOR_TRACE','PELICAN_YUNA_INPUT_INSPECT','PELICAN_PRACTICE_TARGET_TEST'}) do
- local old=pg:FindFirstChild(name)
- if old then
-  local e=old:FindFirstChild('Stop');if e and e:IsA('BindableEvent') then e:Fire() end
-  old:Destroy()
- end
-end
-if cancelled() then error('PELICAN practice start cancelled') end
-local gui=Instance.new('ScreenGui');gui.Name='PELICAN_FF3_PRACTICE_V13';gui.ResetOnSpawn=false;gui.DisplayOrder=1000
-local guiDestroyed=false
-local function destroyGui()
- if not guiDestroyed then guiDestroyed=true;gui:Destroy() end
-end
--- Register before any visible UI/capture side effects. The full restore hook
--- registered below executes first when the loader runs its cleanup stack LIFO.
-if loaderContext and type(loaderContext.RegisterCleanup)=='function' then
- loaderContext.RegisterCleanup(function()
-  if gui:GetAttribute('WrapperAbsent')==false then return false end
-  destroyGui();return true
- end)
-end
-local event=Instance.new('BindableEvent');event.Name='Stop';event.Parent=gui
-local reportValue=Instance.new('StringValue');reportValue.Name='Report';reportValue.Parent=gui
-local surface=Instance.new('Frame');surface.Name='Surface';surface.Size=UDim2.fromOffset(138,22)
-surface.Position=UDim2.new(1,-148,0,126);surface.BackgroundTransparency=1;surface.Parent=gui
-local pill=Instance.new('TextButton');pill.Name='Status';pill.Size=UDim2.fromOffset(112,22)
-pill.BackgroundColor3=Color3.fromRGB(25,35,30);pill.TextColor3=Color3.new(1,1,1)
-pill.TextSize=10;pill.Font=Enum.Font.GothamMedium;pill.Text='PRACTICE WAIT';pill.Parent=surface
-local button=Instance.new('TextButton');button.Name='End';button.Size=UDim2.fromOffset(22,22)
-button.Position=UDim2.fromOffset(116,0);button.BackgroundColor3=Color3.fromRGB(155,30,30)
-button.TextColor3=Color3.new(1,1,1);button.TextSize=9;button.Font=Enum.Font.GothamMedium
-button.Text='END';button.Parent=surface
-local panel=Instance.new('Frame');panel.Name='FinalReport';panel.Size=UDim2.fromOffset(318,224)
-panel.Position=UDim2.new(1,-328,0,154);panel.BackgroundColor3=Color3.fromRGB(20,24,22)
-panel.Visible=false;panel.Parent=gui
-local finalStatus=Instance.new('TextLabel');finalStatus.Size=UDim2.fromOffset(306,40)
-finalStatus.Position=UDim2.fromOffset(6,4);finalStatus.BackgroundTransparency=1
-finalStatus.TextColor3=Color3.new(1,1,1);finalStatus.Font=Enum.Font.GothamMedium
-finalStatus.TextSize=10;finalStatus.TextWrapped=true;finalStatus.Parent=panel
-local finalText=Instance.new('TextBox');finalText.Size=UDim2.fromOffset(306,168)
-finalText.Position=UDim2.fromOffset(6,48);finalText.BackgroundTransparency=1
-finalText.TextColor3=Color3.new(1,1,1);finalText.Font=Enum.Font.Code;finalText.TextSize=9
-finalText.TextXAlignment=Enum.TextXAlignment.Left;finalText.TextYAlignment=Enum.TextYAlignment.Top
-finalText.TextWrapped=true;finalText.ClearTextOnFocus=false;finalText.MultiLine=true
-finalText.TextEditable=false;finalText.Parent=panel
-gui.Parent=pg
-local uv=type(getupvalues)=='function' and getupvalues or (debug and debug.getupvalues)
-local setuv=type(setupvalue)=='function' and setupvalue or (debug and debug.setupvalue)
-local conns=type(getconnections)=='function' and getconnections
-local constants=debug and debug.getconstants or getconstants
-local pack=table.pack or function(...)return {n=select('#',...),...}end
-local unpackValues=table.unpack or unpack
-local started=os.clock();local stopped=false;local finishing=false;local outcome='RUNNING'
-local roots={pg};local scanQueue={};local scanHead=1;local scanSeen={};local labels={};local labelSet={};local watchers={};local hud=nil
-local candidates={};local byFn={};local anchor=nil;local marker=nil
-local labelCursor=1;local candidateCursor=1;local bindSweep={}
-local lines={};local bytes=0;local omitted=0;local limits={connections=0}
-local original=nil;local wrapper=nil;local installedAt=nil;local writeAttempted=false;local writeInFlight=false
-local restoreState='NOT_INSTALLED';local wrapperAbsent=true
-local calls,returns,captureErrors=0,0,0
-local latest=nil;local serial=0;local lastCaptured=-math.huge;local processed=0;local lastProcessed=0
-local lastHud=nil;local hudChanges=0
-local practiceMode=true -- strict route assertion above; policy never enters live
-local phase='FINDING';local phaseAt=nil;local numericMode=nil;local locked=nil;local glow=nil
-local calibration={n=0,min=math.huge,max=-math.huge,actors={},owners={},actorCount=0,modes={},examples=0}
-local observed={};local teamRejects={};local overrideCalls=0;local differentCalls=0;local hudChecks=0;local hudHits=0
-local normalDifferentChecks=0;local normalDifferentHits=0;local firstHudConfirmed=nil
-local tupleErrors=0;local lastNormal=nil;local lastNormalName=nil;local overrideReason=nil
-local targetReason='NOT_LOCKED';local pauseEvents=0;local lastForcedAt=nil;local lastDifferentHudAt=nil
-local ballParts={};local ballSet={};local ballBorn={};local ballCapHits=0;local ballErrors=0
-local lastHeldPosition=nil;local ballContext=nil;local possessionAfter=nil
-local heldBall=nil;local lastHeldAt=nil;local flight=nil;local ballRows={};local ballSamples=0
-local ballot='NO_RELEASE_OBSERVED';local nextBallFind=0;local nextBallSample=0
-local modeDefs={{id='ROOT_SCREEN_RAW',part='HumanoidRootPart',projection='screen',offset=false}}
-local Input=game:GetService('UserInputService')
-local clipboardState='NOT_ATTEMPTED';local fileState='NOT_ATTEMPTED';local clipboardAttempts=0;local fileAttempts=0
-local reportPath='PELICAN_FF3_PRACTICE_V13.txt'
-local function ascii(s)return tostring(s or ''):gsub('[^\n\r -~]','?')end
-local function clean(s)return ascii(s):gsub('[\r\n|]',' '):sub(1,100)end
-local function norm(s)return tostring(s or ''):lower():gsub('%s+','')end
-local function log(kind,s)
- local line=kind..'|'..string.format('%.3f',os.clock()-started)..'|'..s
- if #lines>=220 or bytes+#line>22000 then omitted=omitted+1;return end
- lines[#lines+1]=line;bytes=bytes+#line+1
-end
-local function readAll(fn)
-    local ok,t=pcall(uv,fn);if ok and type(t)=='table' then return t end
-end
-local function read(fn)local t=readAll(fn);return t~=nil,t and rawget(t,4)end
-local function eligible(fn)
-    if type(fn)~='function' then return false end
-    if type(islclosure)=='function' then local ok,v=pcall(islclosure,fn);if ok and not v then return false end end
-    if type(isexecutorclosure)=='function' then local ok,v=pcall(isexecutorclosure,fn);if ok and not v then return false end end
-    return true
-end
-local function actor(v)
-    if typeof(v)~='Instance' then return end
-    local owner,model
-    if v:IsA('Player') then owner=v;model=v.Character
-    else
-        local cur=v
-        for _=1,6 do
-            if not cur then break end
-            if cur:IsA('Model') and cur:FindFirstChildOfClass('Humanoid') then model=cur;break end
-            cur=cur.Parent
+function B.Solve(r)
+    if type(r)~='table' or not valid(r.Head) or not valid(r.Target) or not valid(r.Velocity) then return nil,'INVALID_POSE' end
+    local g,ping=r.Gravity or 28,r.Ping or 0
+    local power,angle=r.Power or 95,r.Angle or 45
+    local lx,ly=r.LeadX or 0,r.LeadY or 0
+    local horizon=r.MaxFlight or 8
+    if r.ManualType~=nil and r.ManualType~='Power' and r.ManualType~='Angle' then return nil,'INVALID_SETTINGS' end
+    if not finite(g) or g<=0 or g>1000 or not finite(ping) or ping<0 or ping>1
+        or not finite(power) or power<1 or power>95 or not finite(angle) or angle<=0 or angle>=89.9
+        or not finite(lx) or math.abs(lx)>30 or not finite(ly) or math.abs(ly)>30
+        or not finite(horizon) or horizon<.1 or horizon>12 then return nil,'INVALID_SETTINGS' end
+    local hx,hy,hz=r.Head.X,r.Head.Y,r.Head.Z
+    local tx,ty,tz=r.Target.X,r.Target.Y,r.Target.Z
+    local vx,vz=r.Velocity.X,r.Velocity.Z
+    if math.sqrt(vx*vx+vz*vz)>80 then return nil,'TARGET_SPEED_OUT_OF_RANGE' end
+    local nx,ny,nz=norm(tx-hx,ty-hy,tz-hz)
+    if not nx then return nil,'COINCIDENT_TARGET' end
+    -- Historical FF3 launch convention: 3 toward the current target, then 5
+    -- toward the predicted target and 2*sin(pitch) vertically. Solve that
+    -- convention consistently instead of borrowing another script's output.
+    local bx,by,bz=hx+nx*3,hy+ny*3,hz+nz*3
+    local speed=math.sqrt(vx*vx+vz*vz)
+    local leadX,leadZ=speed>1e-8 and vx/speed*lx or 0,speed>1e-8 and vz/speed*lx or 0
+    local targetY=ty+ly
+    local evaluations=0
+    local function sample(t,full)
+        evaluations=evaluations+1
+        local x,z=tx+vx*(t+ping)+leadX,tz+vz*(t+ping)+leadZ
+        local ux,uy,uz=norm(x-bx,targetY-by,z-bz)
+        if not ux then return nil end
+        local ox,oy,oz=bx+ux*5,by+uy*5,bz+uz*5
+        local dx,dz=x-ox,z-oz
+        local horizontal2=(dx*dx+dz*dz)/(t*t)
+        if horizontal2<1e-8 then return nil end
+        local c=(targetY-oy)/t+g*t*.5
+        local vertical=c
+        -- Monotone Newton solve accounts for the pitch-dependent launch height.
+        for _=1,7 do
+            local magnitude=math.sqrt(horizontal2+vertical*vertical)
+            local f=vertical+2/t*vertical/magnitude-c
+            local derivative=1+2/t*horizontal2/(magnitude^3)
+            vertical=vertical-f/derivative
         end
-        if model then owner=Players:GetPlayerFromCharacter(model) end
+        local magnitude=math.sqrt(horizontal2+vertical*vertical)
+        local pitch=math.atan2(vertical,math.sqrt(horizontal2))
+        if not full then return magnitude,pitch end
+        oy=oy+2*vertical/magnitude
+        local origin=Vector3.new(ox,oy,oz)
+        local velocity=Vector3.new(dx/t,vertical,dz/t)
+        local arrival=origin+velocity*t-Vector3.new(0,.5*g*t*t,0)
+        local wanted=Vector3.new(x,targetY,z)
+        if not valid(arrival) or (arrival-wanted).Magnitude>.001 then return nil end
+        return {Origin=origin,Velocity=velocity,Arrival=arrival,Time=t,Power=magnitude,
+            Aimpoint=Vector3.new(x,ty,z),Pitch=pitch,Residual=(arrival-wanted).Magnitude,
+            Gravity=g,Evaluations=evaluations,Version=B.Version}
     end
-    if not model then return end
-    local hum=model:FindFirstChildOfClass('Humanoid')
-    if not hum then return end
-    local aliases={}
-    local function alias(s)if s and s~='' then aliases[norm(s)]=true end end
-    alias(model.Name);alias(hum.DisplayName)
-    if owner then alias(owner.Name);alias(owner.DisplayName) end
-    return {model=model,value=v,name=owner and owner.Name or model.Name,
-        bot=not owner and norm(model.Name):match('^bot%d+$')~=nil,owner=owner,
-        aliases=aliases,hum=hum,class=v.ClassName}
-end
-local function matches(a,s)return a and a.aliases[norm(s)]==true end
-local function shown(o)
-    local c=o
-    while c do
-        if c:IsA('GuiObject') and not c.Visible then return false end
-        if c:IsA('LayerCollector') and not c.Enabled then return false end
-        c=c.Parent
+    local function powered(limit)
+        local function f(t) local s=sample(t);return s and s-limit end
+        local lo,fl=.05,f(.05)
+        if not fl then return nil,'DEGENERATE_LAUNCH' end
+        if fl<0 then return nil,'FLIGHT_BELOW_MINIMUM' end
+        local minimum,minimumAt=fl,lo
+        local step=(horizon-lo)/48
+        for i=1,48 do
+            local hi=.05+step*i;local fh=f(hi)
+            if not fh then return nil,'DEGENERATE_LAUNCH' end
+            if fh<minimum then minimum,minimumAt=fh,hi end
+            if fh<=0 then return root(f,lo,hi,fl) end
+            lo,fl=hi,fh
+        end
+        -- Near maximum range, two roots may lie between coarse samples.
+        local a,b=math.max(.05,minimumAt-step),math.min(horizon,minimumAt+step)
+        for _=1,28 do
+            local p,q=a+(b-a)*.38196601125,a+(b-a)*.61803398875
+            if f(p)<f(q) then b=q else a=p end
+        end
+        local m=(a+b)*.5
+        if f(m)>1e-7 then return nil,'UNREACHABLE_AT_POWER' end
+        return root(f,.05,m,f(.05))
     end
-    return o.AbsoluteSize.X>0 and o.AbsoluteSize.Y>0
+    local t,reason
+    if r.ManualType=='Angle' then
+        local requested=math.rad(angle)
+        local function f(time) local _,pitch=sample(time);return pitch and pitch-requested end
+        local lo,fl=.05,f(.05)
+        if fl==nil then return nil,'DEGENERATE_LAUNCH' end
+        for i=1,64 do
+            local hi=.05+(horizon-.05)*i/64;local fh=f(hi)
+            if fh and fl*fh<=0 then
+                local at=root(f,lo,hi,fl);local needed=at and sample(at)
+                if needed and needed<=95+1e-7 then
+                    power=math.min(95,math.ceil(needed-1e-7));t,reason=powered(power);break
+                end
+            end
+            lo,fl=hi,fh or fl
+        end
+        reason=reason or 'ANGLE_UNREACHABLE'
+    else t,reason=powered(power) end
+    if not t then return nil,reason end
+    local shot=sample(t,true)
+    if not shot or not finite(shot.Power) or math.abs(shot.Power-power)>.001 then return nil,'BALLISTIC_RESIDUAL' end
+    shot.Power=power;shot.Evaluations=evaluations
+    return shot
 end
-local function isText(o)return o:IsA('TextLabel') or o:IsA('TextButton')end
-local function inGuiRoots(o)
- return o and o.Parent and (o:IsDescendantOf(pg) or (roots[2] and o:IsDescendantOf(roots[2])))
-end
-local function addLabel(o)
-    if stopped or labelSet[o] or not isText(o) or not inGuiRoots(o) or o:IsDescendantOf(gui) then return end
-    if #labels>=3000 then
-        local kept={};labelSet={}
-        for _,x in ipairs(labels) do if inGuiRoots(x) then kept[#kept+1]=x;labelSet[x]=true end end
-        labels=kept
+return B
+end)()
+local PelicanFF3 = (function()
+-- Pelican's own settings and observed FF3 state/transport. Never inspects Yuna.
+local A={Version='PELICAN_FF3_ENGINE_V1'}
+local function finite(n) return type(n)=='number' and n==n and math.abs(n)<math.huge end
+local function is(object,class) return typeof(object)=='Instance' and object:IsA(class) end
+local defaults={Bullet={X=3,Y=0},Fit={X=6,Y=8},Dime={X=3,Y=7.1},Dive={X=6,Y=7.1},Jump={X=0,Y=9}}
+function A.New(context,player,physics)
+    context=context or {};assert(type(context)=='table','FF3 context must be a table')
+    local options=context.FF3Options or {};assert(type(options)=='table','FF3 options must be a table')
+    assert(player and type(physics)=='table' and type(physics.Solve)=='function','Player and solver required')
+    local engine=options.Engine or {}
+    assert(type(engine)=='table','FF3.Engine must be a table')
+    assert(engine.ManualType==nil or engine.ManualType=='Power' or engine.ManualType=='Angle','Invalid Engine.ManualType')
+    assert(engine.Power==nil or finite(engine.Power) and engine.Power>=1 and engine.Power<=95,'Engine.Power must be 1..95')
+    assert(engine.Angle==nil or finite(engine.Angle) and engine.Angle>0 and engine.Angle<89,'Engine.Angle must be between 0 and 89')
+    assert(engine.Persist==nil or type(engine.Persist)=='boolean','Engine.Persist must be boolean')
+    assert(options.Leads==nil or type(options.Leads)=='table','FF3.Leads must be a table')
+    local stopped=false
+    local replicated=game:GetService('ReplicatedStorage')
+    local statePath=engine.StatePath
+    if statePath~=nil then
+        assert(type(statePath)=='table' and #statePath>=1 and #statePath<=12,'Engine.StatePath must be a bounded path array')
+        assert(statePath[1]=='ReplicatedStorage' or statePath[1]=='Workspace','StatePath must begin with ReplicatedStorage or Workspace')
+        for _,segment in ipairs(statePath) do assert(type(segment)=='string' and #segment>0 and #segment<=128,'Invalid state path segment') end
     end
-    if #labels<3000 then labels[#labels+1]=o;labelSet[o]=true end
-end
-local function txt(o)return o.ContentText:match('^%s*(.-)%s*$')end
-local function hudState()
-    if not inGuiRoots(hud) then return 'MISSING',nil end
-    if not shown(hud) then return 'HIDDEN',nil end
-    local s=txt(hud)
-    if s=='' then return 'EMPTY',nil end
-    return 'LIVE',s
-end
-local function knownName(s)
-    if norm(s):match('^bot%d+$') then return true end
-    for _,p in ipairs(Players:GetPlayers()) do
-        if norm(s)==norm(p.Name) or norm(s)==norm(p.DisplayName) then return true end
+    local own={Version=A.Version,Provider='PELICAN_INDEPENDENT',LastError='NONE',StateStatus='NOT_SCANNED',StateVisited=0}
+    local q={Enabled=true,MouseAimbot={Enabled=false},AutoThrowType={Enabled=true},SelectedType='Bullet',ManualType='Power',
+        Power=95,Angle=45,PreferHighArc=false,AutoCorrect=false,SmartPass={Enabled=false},AntiOOB={Enabled=false}}
+    own.q=q;own.leads={};own.Storage=engine.Persist==false and 'DISABLED' or 'MEMORY_ONLY'
+    local env=type(getgenv)=='function' and getgenv() or _G
+    local read,write=env.readfile or readfile,env.writefile or writefile
+    local codec=game:GetService('HttpService');local filename='pelican_ff3_engine_v1.json'
+    local function lead(value)
+        return type(value)=='table' and finite(value.X) and math.abs(value.X)<=30 and finite(value.Y) and math.abs(value.Y)<=30
     end
+    for mode,value in pairs(defaults) do own.leads[mode]=Vector2.new(value.X,value.Y) end
+    if engine.Persist~=false and type(read)=='function' then
+        local ok,text=pcall(read,filename)
+        if ok and type(text)=='string' and #text<=16384 then
+            local decoded,s=pcall(function() return codec:JSONDecode(text) end)
+            if decoded and type(s)=='table' and s.Schema==1 and s.Provider==A.Version then
+                if finite(s.Power) and s.Power>=1 and s.Power<=95 then q.Power=s.Power end
+                if finite(s.Angle) and s.Angle>0 and s.Angle<89 then q.Angle=s.Angle end
+                if s.ManualType=='Power' or s.ManualType=='Angle' then q.ManualType=s.ManualType end
+                if type(s.Leads)=='table' then for mode,value in pairs(s.Leads) do if defaults[mode] and lead(value) then own.leads[mode]=Vector2.new(value.X,value.Y) end end end
+            else own.Storage='INVALID_CONFIG_IGNORED' end
+        end
+    end
+    q.Power=engine.Power or q.Power;q.Angle=engine.Angle or q.Angle;q.ManualType=engine.ManualType or q.ManualType
+    for mode,value in pairs(options.Leads or {}) do assert(defaults[mode] and lead(value),'Invalid lead settings');own.leads[mode]=Vector2.new(value.X,value.Y) end
+    function own.Save()
+        if engine.Persist==false then own.Storage='DISABLED';return true end
+        if type(read)~='function' or type(write)~='function' then own.Storage='MEMORY_ONLY';return true end
+        local data={Schema=1,Provider=A.Version,Power=q.Power,Angle=q.Angle,ManualType=q.ManualType,Leads={}}
+        for mode,value in pairs(own.leads) do data.Leads[mode]={X=value.X,Y=value.Y} end
+        local ok=pcall(function() local text=codec:JSONEncode(data);assert(#text<=16384);write(filename,text);assert(read(filename)==text,'Readback failed') end)
+        own.Storage=ok and 'SAVED' or 'WRITE_FAILED_MEMORY_RETAINED';return ok
+    end
+    function own.Set(field,value)
+        if stopped then return false end
+        if field=='Power' then if not finite(value) or value<1 or value>95 then return false end
+        elseif field=='Angle' then if not finite(value) or value<=0 or value>=89 then return false end
+        elseif field=='ManualType' then if value~='Angle' and value~='Power' then return false end
+        else return false end
+        q[field]=value;own.Save();return true
+    end
+    function own.SetLead(mode,x,y)
+        if stopped or not defaults[mode] or not lead({X=x,Y=y}) then return false end
+        own.leads[mode]=Vector2.new(x,y);own.Save();return true
+    end
+    function own.IsAlive() return not stopped end
+    function own.StateCurrent()
+        local s=own.state
+        return not stopped and s and is(s.Status,'StringValue') and is(s.Throwable,'BoolValue')
+            and s.Status.Parent==s.Root and s.Throwable.Parent==s.Root
+            and (s.Root==replicated or s.Root:IsDescendantOf(replicated) or s.Root==workspace or s.Root:IsDescendantOf(workspace))
+    end
+    function own.RefreshState()
+        if stopped then return false end
+        local roots={replicated,workspace}
+        if statePath then
+            local object=statePath[1]=='Workspace' and workspace or replicated
+            for i=2,#statePath do object=object and object:FindFirstChild(statePath[i]) end
+            if not object then own.state=nil;own.StateStatus='STATE_PATH_MISSING';return false end
+            roots={object}
+        end
+        local queue={};for _,object in ipairs(roots) do queue[#queue+1]={object=object,depth=0} end
+        local at,found=1,nil
+        own.StateVisited=0
+        while at<=#queue and at<=2048 do
+            local entry=queue[at];at=at+1;own.StateVisited=own.StateVisited+1
+            local object=entry.object
+            local status,throwable=object:FindFirstChild('Status'),object:FindFirstChild('Throwable')
+            if is(status,'StringValue') and is(throwable,'BoolValue') then
+                if found then own.state=nil;own.StateStatus='AMBIGUOUS_GAME_STATE';return false end
+                found={Root=object,Status=status,Throwable=throwable}
+            end
+            if not statePath and entry.depth<6 then for _,child in ipairs(object:GetChildren()) do
+                if child:IsA('Folder') or child:IsA('Model') or child:IsA('Configuration') then
+                    if #queue>=2048 then own.state=nil;own.StateStatus='STATE_SCAN_LIMIT';return false end
+                    queue[#queue+1]={object=child,depth=entry.depth+1}
+                end
+            end end
+        end
+        own.state=found;own.StateStatus=found and 'OBSERVED_STATUS_THROWABLE' or 'WAIT_REPLICATED_GAME_STATE'
+        return found~=nil
+    end
+    function own.selector() return q.Locked and q.LockedOnto or nil end
+    function own.solve(input,mode)
+        if stopped then return nil end
+        local model=player.Character;local target=q.LockedOnto
+        local head=model and model:FindFirstChild('Head');local th=target and target:FindFirstChild('Head');local root=target and target:FindFirstChild('HumanoidRootPart')
+        if not head or not th or not root or not defaults[mode] then own.LastError='POSE_UNAVAILABLE';return nil end
+        local l=own.leads[mode];local ping=player:GetNetworkPing()
+        local manual=(mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType
+        local shot,reason=physics.Solve({Head=head.Position,Target=th.Position,Velocity=root.AssemblyLinearVelocity,Ping=ping,
+            LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=manual,Power=(mode=='Bullet' or mode=='Fit') and 95 or q.Power,
+            Angle=q.ManualType=='Angle' and input or q.Angle})
+        own.LastError=reason or 'NONE';own.LastShot=shot
+        if not shot then return nil end
+        return Vector3.new(shot.Velocity.X,0,shot.Velocity.Z).Unit,shot.Origin,shot.Arrival,shot.Power,shot.Time,
+            shot.Velocity,shot.Aimpoint,shot.Pitch,mode
+    end
+    function own.GetReport()
+        return A.Version..'|PROVIDER=PELICAN_INDEPENDENT|STATE='..own.StateStatus..'|STATE_VISITED='..own.StateVisited
+            ..'|STORAGE='..own.Storage..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
+    end
+    function own.ReadBall()
+        if stopped then return nil,'STOPPED' end
+        local model=player.Character
+        if not model or not model:IsDescendantOf(workspace) then return nil,'WAIT_CHARACTER' end
+        local head,root,hum=model:FindFirstChild('Head'),model:FindFirstChild('HumanoidRootPart'),model:FindFirstChildOfClass('Humanoid')
+        if not head or not root or not hum or hum.Health<=0 then return nil,'WAIT_ALIVE_CHARACTER' end
+        local found
+        for _,child in ipairs(model:GetChildren()) do if child:IsA('Tool') then
+            local handle=child:FindFirstChild('Handle');local remote=handle and handle:FindFirstChild('RemoteEvent')
+            if is(remote,'RemoteEvent') then if found then return nil,'AMBIGUOUS_EQUIPPED_BALL' end;found={tool=child,remote=remote,model=model,head=head,root=root,hum=hum} end
+        end end
+        return found,found and nil or 'WAIT_EQUIPPED_BALL'
+    end
+    local attempts=setmetatable({},{__mode='k'})
+    function own.Send(ball,shot,epoch,practice)
+        if stopped then return false,'STOPPED' end
+        if not practice and (not own.StateCurrent() or own.state.Status.Value~='InPlay' or own.state.Throwable.Value~=true) then return false,'WAIT_THROWABLE_PLAY' end
+        local current=own.ReadBall()
+        if not current or current.tool~=ball.tool or current.remote~=ball.remote or current.model~=ball.model then return false,'POSSESSION_CHANGED' end
+        if attempts[ball.tool]==epoch then return false,'REQUEST_ALREADY_ATTEMPTED' end
+        local packet,why=A.Packet(shot,practice)
+        if not packet then return false,why end
+        if not shot.launchHead or (current.head.Position-shot.launchHead).Magnitude>.5 then return false,'LAUNCH_POSE_CHANGED' end
+        attempts[ball.tool]=epoch
+        local ok=pcall(function() ball.remote:FireServer(table.unpack(packet,1,5)) end)
+        return ok,ok and 'API_ACCEPTED_UNCONFIRMED' or 'AMBIGUOUS_NO_RETRY'
+    end
+    function own.Stop() stopped=true;q.Locked=false;q.LockedOnto=nil;q.LockedOntoName=nil;own.state=nil;return true end
+    return own
+end
+function A.Packet(shot,practice)
+    if type(shot)~='table' then return nil,'INVALID_SHOT' end
+    local origin,velocity,power=shot.origin or shot.Origin,shot.velocity or shot.Velocity,shot.power or shot.Power
+    local function v(x) return (typeof(x)=='Vector3' or type(x)=='table') and finite(x.X) and finite(x.Y) and finite(x.Z) end
+    if not v(origin) or not v(velocity) or not finite(power) or power<1 or power>95 or math.abs(velocity.Magnitude-power)>.01 then return nil,'INVALID_TRAJECTORY' end
+    local unit=velocity.Unit
+    local flag=1;if practice then flag=false end
+    return {'Clicked',origin-unit*5+(practice and Vector3.new(0,0,0) or Vector3.new(70000000,0,0)),origin+unit*10000,power,flag}
+end
+return A
+end)()
+-- END GENERATED FF3 ENGINE
+-- Independent, manual FF3 practice. No other script is required or modified.
+local context=... or {}
+assert(type(context)=='table','Practice context must be a table')
+assert(game.PlaceId==81310542478972 and game.GameId==9908641400,'Exact FF3 practice place required')
+local VERSION,KEY='PELICAN_FF3_PRACTICE_V27','PELICAN_FF3_PRACTICE'
+local env=type(getgenv)=='function' and getgenv() or _G
+local previous=env[KEY]
+if previous then assert(type(previous.Stop)=='function' and previous.Stop('REEXECUTE')==true,'Previous practice cleanup unconfirmed') end
+local Players=game:GetService('Players')
+local me=assert(Players.LocalPlayer,'Player not ready')
+local pg=assert(me:FindFirstChildOfClass('PlayerGui'),'PlayerGui not ready')
+local old=pg:FindFirstChild('PELICAN_FF3_PRACTICE_V13')
+if old then
+    local stop=old:FindFirstChild('Stop');if stop and stop:IsA('BindableEvent') then stop:Fire() end
+    assert(old:GetAttribute('WrapperAbsent')==true,'Legacy practice wrapper cleanup unconfirmed')
+    old:Destroy()
+end
+local engine=PelicanFF3.New(context,me,PelicanBallistics)
+local controller={Version=VERSION,Engine=engine}
+local connections,gui={},nil
+local stopped,clean=false,false
+local status='SELECT_RECEIVER'
+local mode='Bullet'
+local modeNames={'Bullet','Dime','Fit','Jump','Dive'}
+local target,list,index=nil,{},1
+local lastTool,lastModel,epoch,lastPaint=nil,nil,0,-math.huge
+local attempts,sent=0,0
+local manualConnection,manualEpoch=nil,nil
+local function cancelled() return stopped or context.IsCancelled and context.IsCancelled() end
+function controller.GetReport()
+    return table.concat({VERSION,'PROVIDER|PELICAN_INDEPENDENT','YUNA_DEPENDENCY|NONE','STATE|'..status,
+        'STOPPED|'..tostring(stopped),'CLEANUP_CONFIRMED|'..tostring(clean),'TARGET|'..(target and target.Name or 'NONE'),
+        'MODE|'..mode,'ATTEMPTS|'..attempts,'SENT_UNCONFIRMED|'..sent,engine.GetReport()},'\n')
+end
+function controller.Stop(reason)
+    stopped=true;status=reason or 'STOPPED'
+    local pending={}
+    for _,c in ipairs(connections) do if not pcall(function() c:Disconnect() end) then pending[#pending+1]=c end end
+    connections=pending
+    if manualConnection then local ok=pcall(function() manualConnection:Disconnect() end);if ok then manualConnection=nil end end
+    if gui then local ok=pcall(function() gui:Destroy() end);if ok then gui=nil end end
+    clean=engine.Stop() and manualConnection==nil and #connections==0 and gui==nil
+    env.PELICAN_FF3_PRACTICE_REPORT=controller.GetReport()
+    if clean and env[KEY]==controller then env[KEY]=nil end
+    return clean
+end
+function controller.IsStopped() return stopped end
+if context.RegisterCleanup then context.RegisterCleanup(controller.Stop) end
+if cancelled() then controller.Stop('CANCELLED');return controller end
+local function connect(signal,fn)
+    connections[#connections+1]=signal:Connect(function(...)
+        if cancelled() then return end
+        local ok,why=pcall(fn,...)
+        if not ok then controller.Stop('RUNTIME_ERROR');if context.ReportRuntimeError then context.ReportRuntimeError(why) end end
+    end)
+end
+local function alive(model)
+    if not model or not model:IsDescendantOf(workspace) then return false end
+    local h=model:FindFirstChildOfClass('Humanoid')
+    return h and h.Health>0 and model:FindFirstChild('Head') and model:FindFirstChild('HumanoidRootPart')
+end
+local function receivers()
+    local values,seen={},{}
+    local function add(model)
+        if #values>=64 or model==me.Character or seen[model] or not alive(model) then return end
+        seen[model]=true;values[#values+1]=model
+    end
+    for _,player in ipairs(Players:GetPlayers()) do add(player.Character) end
+    local bots=workspace:FindFirstChild('npcwr')
+    if bots then
+        local queue={bots};local at=1
+        while at<=#queue and at<=256 do local object=queue[at];at=at+1
+            if object:IsA('Model') then add(object) end
+            for _,child in ipairs(object:GetChildren()) do if #queue<256 then queue[#queue+1]=child end end
+        end
+    end
+    table.sort(values,function(a,b) return a.Name<b.Name end)
+    list=values
+    if not table.find(list,target) then target=list[1] end
+    index=table.find(list,target) or 1
+end
+local function observeBall()
+    local ball,why=engine.ReadBall()
+    if not ball then
+        if manualConnection then manualConnection:Disconnect();manualConnection=nil end
+        lastTool,lastModel=nil,nil;return nil,why
+    end
+    if ball.tool~=lastTool or ball.model~=lastModel then
+        if manualConnection then manualConnection:Disconnect();manualConnection=nil end
+        epoch=epoch+1;lastTool,lastModel=ball.tool,ball.model;manualEpoch=nil
+        manualConnection=ball.tool.Activated:Connect(function() if not stopped then manualEpoch=epoch end end)
+    end
+    return ball
+end
+function controller.Select(model)
+    if cancelled() or not alive(model) or model==me.Character then return false end
+    receivers();if not table.find(list,model) then return false end
+    target=model;index=table.find(list,model);return true
+end
+function controller.SetMode(value)
+    if cancelled() or not table.find(modeNames,value) then return false end;mode=value;return true
+end
+function controller.Preview()
+    if cancelled() then return nil,'STOPPED' end
+    local ball,why=observeBall();if not ball then return nil,why end
+    if not alive(target) then return nil,'SELECT_RECEIVER' end
+    local th,root=target:FindFirstChild('Head'),target:FindFirstChild('HumanoidRootPart')
+    local lead=engine.leads[mode]
+    local shot,reason=PelicanBallistics.Solve({Head=ball.head.Position,Target=th.Position,Velocity=root.AssemblyLinearVelocity,
+        Ping=me:GetNetworkPing(),LeadX=lead.X,LeadY=lead.Y,Gravity=28,Power=(mode=='Bullet' or mode=='Fit') and 95 or engine.q.Power,
+        Angle=engine.q.Angle,ManualType=(mode=='Bullet' or mode=='Fit') and 'Power' or engine.q.ManualType})
+    if shot then shot.launchHead=ball.head.Position end
+    return shot,reason,ball
+end
+function controller.Throw()
+    if cancelled() then return false end
+    receivers()
+    local shot,why,ball=controller.Preview()
+    if not shot then status=why;return false end
+    if manualEpoch==epoch then status='MANUAL_THROW_OWNS_POSSESSION';return false end
+    for _,track in ipairs(ball.hum:GetPlayingAnimationTracks()) do if track.Name=='Throw' and track.IsPlaying then status='MANUAL_THROW_IN_PROGRESS';return false end end
+    attempts=attempts+1
+    local ok,reason=engine.Send(ball,shot,epoch,true)
+    status=reason;if ok then sent=sent+1 end
+    if reason=='AMBIGUOUS_NO_RETRY' then
+        controller.Stop(reason)
+        if context.ReportRuntimeError then context.ReportRuntimeError(reason) end
+    end
+    return ok
+end
+local function copy()
+    local clipboard=env.setclipboard or setclipboard
+    if type(clipboard)=='function' then return pcall(clipboard,controller.GetReport()) end
     return false
 end
-local function locate()
-    for _=1,32 do
-        if labelCursor>#labels then labelCursor=1;return end
-        local o=labels[labelCursor];labelCursor=labelCursor+1
-        if stopped then return end
-        if inGuiRoots(o) and txt(o)=='Player' then
-            local parent=o.Parent
-            for _=1,4 do
-                if not parent or parent==pg or parent==roots[2] then break end
-                local ds={};local queue={parent};local head=1
-                while head<=#queue and #queue<=150 do
-                 local node=queue[head];head=head+1
-                 for _,child in ipairs(node:GetChildren()) do
-                  if #queue>=151 then break end
-                  queue[#queue+1]=child;ds[#ds+1]=child
-                 end
-                end
-                if #queue<=150 then
-                    local caps={}
-                    for _,x in ipairs(ds) do if isText(x) then caps[txt(x)]=x end end
-                    if caps.Player and caps.Type and caps.Time and caps.Angle then
-                        local cap=caps.Player;local cx=cap.AbsolutePosition.X+cap.AbsoluteSize.X/2
-                        local best,dist=nil,math.huge
-                        for _,x in ipairs(ds) do
-                            if isText(x) and x~=cap and knownName(txt(x)) then
-                                local dx=math.abs(x.AbsolutePosition.X+x.AbsoluteSize.X/2-cx)
-                                local dy=cap.AbsolutePosition.Y-x.AbsolutePosition.Y-x.AbsoluteSize.Y/2
-                                if dx<60 and dy>0 and dy<100 and dx+dy<dist then best=x;dist=dx+dy end
-                            end
-                        end
-                        if best then hud=best;log('HUD_BOUND','four-card Player value');return end
-                    end
-                end
-                parent=parent.Parent
-            end
-        end
+local built,why=pcall(function()
+    gui=Instance.new('ScreenGui');gui.Name=VERSION;gui.ResetOnSpawn=false;gui.DisplayOrder=1000;gui.Parent=pg
+    local function control(class,name,text,height)
+        local o=Instance.new(class);o.Name=name;o.Text=text;o.Size=UDim2.fromOffset(300,height or 36)
+        o.Font=Enum.Font.Gotham;o.TextSize=14;o.TextColor3=Color3.new(1,1,1);o.BackgroundColor3=Color3.fromRGB(25,34,43)
+        if class=='TextBox' then o.ClearTextOnFocus=false end
+        o.Parent=gui;return o
     end
-end
-local function discover()
-    local ok,list=pcall(conns,Run.Heartbeat)
-    if not ok or type(list)~='table' then log('DISCOVERY','Heartbeat unavailable');return end
-    for _,c in ipairs(candidates) do c.active=false end
-    if #list>512 then limits.connections=limits.connections+1 end
-    for i=1,math.min(#list,512) do
-        local c=list[i]
-        local good,fn=pcall(function()
-            if c.ForeignState==true or c.LuaConnection==false or c.Enabled==false or c.Connected==false then return end
-            return c.Function
-        end)
-        if good and eligible(fn) then
-            local record=byFn[fn]
-            if not record and #candidates<512 then
-                record={fn=fn,id='H'..(#candidates+1),history={},lastLabel=nil,switches=0}
-                candidates[#candidates+1]=record;byFn[fn]=record
-            end
-            if record then record.active=true end
-        end
-    end
-    log('DISCOVERY','Heartbeat='..#list..'|eligible='..#candidates)
-end
-local function agreement(c)
-    local hits=0;for _,yes in ipairs(c.history) do if yes then hits=hits+1 end end
-    return #c.history>=20 and hits/#c.history>=0.95 and c.switches>=2,hits,#c.history
-end
-
-local function bind()
- local state,label=hudState();if state~='LIVE' then return end
- for _=1,32 do
-  if candidateCursor>#candidates then
-   candidateCursor=1
-   -- Complete a sweep before installing; never pick the first of two valid sites.
-   if #bindSweep==1 then
-    local candidate=bindSweep[1]
-    local good,value=read(candidate.fn)
-    local a=good and actor(value)
-    if candidate.active and a and value:IsA('Attachment') and value.Name=='wrAtt' and matches(a,label) then
-     anchor=candidate;marker=value
-     local _,hits,n=agreement(anchor)
-     log('ANCHOR_BOUND',anchor.id..'|agreement='..hits..'/'..n..'|switches='..anchor.switches)
-    end
-   end
-   bindSweep={};return
-  end
-  local c=candidates[candidateCursor];candidateCursor=candidateCursor+1
-  local ok,v=read(c.fn);local a=ok and actor(v)
-  local hit=a and v:IsA('Attachment') and v.Name=='wrAtt' and matches(a,label) or false
-  c.history[#c.history+1]=hit;if #c.history>80 then table.remove(c.history,1) end
-  if hit then if c.lastLabel and c.lastLabel~=norm(label) then c.switches=c.switches+1 end;c.lastLabel=norm(label) end
-  if agreement(c) and hit and c.active then bindSweep[#bindSweep+1]=c end
- end
-end
-
-local function readSlot()
- if not anchor then return false,nil end
- local t=readAll(anchor.fn);return t~=nil,t and rawget(t,14)
-end
-local function restore()
- if writeInFlight then restoreState='INSTALL_PENDING';wrapperAbsent=false;return end
- if not writeAttempted then restoreState='NOT_INSTALLED';wrapperAbsent=true;return end
- local readable,current=readSlot()
- if not readable then restoreState='READBACK_FAILED';wrapperAbsent=false;return end
- if current==wrapper then
-  local ok=pcall(setuv,anchor.fn,14,original)
-  local verified,value=readSlot()
-  if verified and value==original then restoreState='RESTORED';wrapperAbsent=true
-  elseif verified and value~=wrapper then restoreState='NEWER_VALUE_PRESERVED';wrapperAbsent=true
-  else restoreState=ok and 'RESTORE_NOT_CONFIRMED' or 'RESTORE_WRITE_FAILED';wrapperAbsent=false end
- elseif current==original then restoreState='ORIGINAL_PRESENT';wrapperAbsent=true
- else restoreState='NEWER_VALUE_PRESERVED';wrapperAbsent=true end
-end
-local function report(final)
- local out={'PELICAN_FF3_PRACTICE_V13','STATE|'..(final and 'FINAL' or 'RUNNING'),
- 'PLACE|'..game.PlaceId,'OUTCOME|'..outcome,'PHASE|'..phase,'ANCHOR|'..(anchor and anchor.id or 'NONE'),
- 'VERSION|'..VERSION,
- 'SCOPE|V3 held-target control; naturally observed practice receivers; manual throwing only',
- 'AUTOMATIC_PASSING|UNIMPLEMENTED_IN_PRACTICE',
- 'LAYOUT|HISTORICAL_TARGET4_GETTER14_ONLY',
- 'BASELINE|V3 supplied in-game report HUD115/115; differentNormal108/108; throw unverified',
- 'EXPORT_STATUS_SCOPE|Last completed attempt before this snapshot; current attempt shown in END panel and GetReport',
- 'CLIPBOARD_STATUS|'..clipboardState,'FILE_STATUS|'..fileState,'REPORT_FILE|'..reportPath,
- 'EXPORT_ATTEMPTS|clipboard='..clipboardAttempts..'|file='..fileAttempts,
- 'CANDIDATE_POLICY|'..(practiceMode and 'TEAMLESS_PRACTICE_OBSERVED_RECEIVERS' or 'LIVE_TEAMMATES_ONLY'),
- 'LIMITATION|HUD control is distinct from throw destination and receiver quality; ball rows are observations, not proof of destination',
- 'WRITE_ATTEMPTED|'..tostring(writeAttempted),'RESTORE|'..restoreState,'WRAPPER_ABSENT|'..tostring(wrapperAbsent),
- 'CALLS|'..calls,'SUCCESSFUL_RETURNS|'..returns,'CAPTURE_ERRORS|'..captureErrors,'TUPLE_ERRORS|'..tupleErrors,
- 'NUMERIC_MODE|'..(numericMode and numericMode.id or 'UNCONFIRMED'),
- 'FORMULA_VERIFICATION|samples='..calibration.n..'|distinctActors='..calibration.actorCount..'|minR2='..calibration.min..'|maxR2='..calibration.max,
- 'LOCKED|'..(locked and clean(locked.name) or 'NONE'),'OVERRIDE_CALLS|'..overrideCalls,
- 'NORMAL_TARGET_DIFFERENT_CALLS|'..differentCalls,'HUD_AGREEMENT|'..hudHits..'/'..hudChecks,
- 'HUD_WITH_DIFFERENT_NORMAL_TARGET|'..normalDifferentHits..'/'..normalDifferentChecks,
- 'HUD_CONFIRMED_AT|'..(firstHudConfirmed and string.format('%.3f',firstHudConfirmed-started) or 'NONE'),
- 'TARGET_REASON|'..targetReason,'PAUSE_EVENTS|'..pauseEvents,
- 'BALL_STATUS|'..ballot,'BALL_SAMPLES|'..ballSamples,'BALL_PART_CAP_HITS|'..ballCapHits,'BALL_ERRORS|'..ballErrors,
- 'BALL_RELEASE_CONTEXT|'..(ballContext or 'NONE'),'POSSESSION_AFTER_RELEASE|'..(possessionAfter or 'NONE'),
- 'OMITTED_LINES|'..omitted,
- 'BOUNDS|Wait for Yuna until END; 64 discovery nodes/tick; 32 candidate and 32 label checks/tick; 15s receiver acquisition after install; 3 matching numeric samples; 60s override; <=78s installed; numeric sampling<=10Hz; 64 football parts; 120 ball samples',
- 'B_FORMAT|time|ballXYZ|lockedRootXYZ|normalRootXYZ; origin SAME_PART or CLONE_CANDIDATE is reported separately'}
- for _,def in ipairs(modeDefs) do
-  local m=calibration.modes[def.id]
-  if m then out[#out+1]='NUMERIC_FIT|'..def.id..'|hits='..m.hits..'/'..m.n..'|meanAbsError='..string.format('%.4f',m.error/math.max(1,m.n))..'|maxError='..string.format('%.4f',m.maxError) end
- end
- local observedCount=0;for _ in pairs(observed) do observedCount=observedCount+1 end
- out[#out+1]='ELIGIBLE_OBSERVED_MODELS|'..observedCount
- for reason,n in pairs(teamRejects) do out[#out+1]='TEAM_REJECTION|'..reason..'|'..n end
- for _,line in ipairs(lines) do out[#out+1]=line end
- for _,line in ipairs(ballRows) do out[#out+1]=line end
- out[#out+1]='REPORT_END';return ascii(table.concat(out,'\n'))
-end
-local function copy(final)
- -- Status in the exported text records the previous completed export. GetReport/UI
- -- records this attempt; successful API return is never called OS readback.
- local s=report(final)
- if type(writefile)=='function' then
-  fileAttempts=fileAttempts+1
-  local ok=pcall(writefile,reportPath,s);fileState=ok and 'SENT_NO_READBACK' or 'FAILED'
-  if ok and type(readfile)=='function' then
-   local readOk,value=pcall(readfile,reportPath)
-   fileState=readOk and value==s and 'READBACK_MATCHED' or 'READBACK_UNCONFIRMED'
-  end
- else fileState='UNAVAILABLE' end
- if type(setclipboard)=='function' then
-  clipboardAttempts=clipboardAttempts+1
-  local ok=pcall(setclipboard,s);clipboardState=ok and 'SENT_NO_READBACK' or 'FAILED'
-  if ok and type(getclipboard)=='function' then
-   local readOk,value=pcall(getclipboard)
-   clipboardState=readOk and value==s and 'READBACK_MATCHED' or 'READBACK_UNCONFIRMED'
-  end
- else clipboardState='UNAVAILABLE' end
- if not guiDestroyed then reportValue.Value=report(final) end
- if final and not guiDestroyed then
-  panel.Visible=true;pill.Text=wrapperAbsent and 'PRACTICE ENDED' or 'RESTORE RETRY'
-  finalStatus.Text='Cleanup '..(wrapperAbsent and 'confirmed' or 'UNVERIFIED')..' | Clipboard '..clipboardState..'\nFile '..fileState..'; END retries cleanup/export. Save before leaving.'
-  -- Screenshot fallback is a short factual summary, not a claimed durable report.
-  finalText.Text='PELICAN_FF3_PRACTICE_V13\nOutcome: '..outcome..'\nRestore: '..restoreState..'\nWrapper absent: '..tostring(wrapperAbsent)
-   ..'\nLocked: '..(locked and clean(locked.name) or 'NONE')..'\nOverrides: '..overrideCalls..'\nHUD: '..hudHits..'/'..hudChecks
-   ..'\nDifferent normal HUD: '..normalDifferentHits..'/'..normalDifferentChecks..'\nBall: '..ballot
-   ..'\nAutomatic passing: unimplemented\nFile: '..reportPath..'\nFull in-session report: GUI Report StringValue'
- end
- return clipboardState,fileState
-end
-local function finish(reason)
- if finishing then return false end;finishing=true
- local first=not stopped;stopped=true
- if glow then glow:Destroy();glow=nil end
- if first then outcome=reason end
- restore();if not guiDestroyed then gui:SetAttribute('WrapperAbsent',wrapperAbsent) end
- local pending={}
- for _,connection in ipairs(watchers)do
-  local ok,why=pcall(function()connection:Disconnect()end)
-  if not ok then pending[#pending+1]=connection;log('DISCONNECT_ERROR',clean(why))end
- end
- watchers=pending
- if first then log('END',outcome..'|restore='..restoreState)else log('CLEANUP_RECHECK',restoreState)end
- if not guiDestroyed then gui:SetAttribute('CleanupConfirmed',wrapperAbsent and #watchers==0 and glow==nil) end
- local copied,copyError=pcall(copy,true)
- finishing=false
- if not copied then
-  log('REPORT_ERROR',clean(copyError))
-  if not guiDestroyed then
-   pcall(function()
-    panel.Visible=true
-    finalStatus.Text='Cleanup '..(wrapperAbsent and 'confirmed' or 'UNVERIFIED')..' | Report failed; tap END to retry before leaving.'
-   end)
-  end
-  -- Export failure after restoration is retryable through END. Escalating it
-  -- to loader shutdown would remove that retry panel and can reenter Stop.
- end
- return wrapperAbsent and #watchers==0 and glow==nil
-end
-button.Activated:Connect(function()finish('USER_END')end)
-event.Event:Connect(function()finish('REPLACED_BY_NEW_SCRIPT')end)
-if loaderContext and type(loaderContext.RegisterCleanup)=='function' then
- loaderContext.RegisterCleanup(function(reason)return finish(reason or 'LOADER_CLEANUP')end)
-end
-local function selftest()
- if type(uv)~='function' or type(setuv)~='function' or type(conns)~='function' or type(constants)~='function' then
-  log('CAPABILITY','Required reflection API missing');return false
- end
- local first=function()return 117 end
- local second=function()return 229 end
- local cell=first
- local function fixture(...)return cell(...)end
- local t=readAll(fixture);local slot=nil
- if t then for k,v in next,t do if v==first then slot=k;break end end end
- if type(slot)~='number' then log('CAPABILITY','Own closure capture unreadable');return false end
- local wrote=pcall(setuv,fixture,slot,second)
- local good,value=pcall(fixture)
- local reset=pcall(setuv,fixture,slot,first)
- local restored,value2=pcall(fixture)
- local pass=wrote and good and value==229 and reset and restored and value2==117
- log('CAPABILITY','Own closure replace/restore='..(pass and 'PASS' or 'FAIL'))
- return pass
-end
-local function fingerprint(fn)
- if not eligible(fn) then return false end
- local ok,t=pcall(constants,fn);if not ok or type(t)~='table' then return false end
- local found={};local n=0
- for _,v in next,t do n=n+1;if n>512 then return false end;if type(v)=='string' then found[v]=true end end
- for _,name in ipairs({'GetMouseLocation','WorldToScreenPoint','GetPlayers','Team','Health','Magnitude'}) do
-  if not found[name] then log('FINGERPRINT_MISSING',name);return false end
- end
- if debug and type(debug.info)=='function' then
-  local good,n,vararg=pcall(debug.info,fn,'a')
-  if good and (n~=0 or vararg) then log('FINGERPRINT_MISSING','Expected zero arguments');return false end
- end
- log('FINGERPRINT','U14 input/player symbols match prior report');return true
-end
-
-local function finite(v)return type(v)=='number' and v==v and math.abs(v)<1e8 end
-local function eligibleReceiver(model)
- local a=actor(model)
- if not a or a.model~=model or not model:IsDescendantOf(workspace) then return nil,'INVALID_MODEL' end
- local previousOwner=calibration.owners[model]
- if previousOwner and previousOwner.Character~=model then return nil,'OLD_PLAYER_CHARACTER' end
- if model==me.Character or a.owner==me then return nil,'SELF' end
- if a.hum.Health<=0 then return nil,'DEAD' end
- if a.owner and (a.owner.Character~=model or a.hum.Health<=0) then return nil,'INVALID_OR_DEAD_PLAYER' end
- -- Natural returns establish the practice pool; assigned opponent teams stay excluded.
- if not calibration.actors[model] then return nil,'NOT_NATURALLY_OBSERVED' end
- if me.Team and not me.Neutral then
-  if a.owner then
-   if a.owner.Team~=me.Team or a.owner.Neutral then return nil,'NOT_CURRENT_TEAMMATE' end
-  else
-   local team=model:GetAttribute('Team') or model:GetAttribute('TeamName')
-   if team~=me.Team.Name then return nil,'BOT_TEAM_UNVERIFIED' end
-  end
- end
- return a
-end
-local function distanceFor(model,def,mouse,cam)
- local part=model and model:FindFirstChild('HumanoidRootPart')
- if not part or not part:IsA('BasePart') or not cam then return end
- local screen,onScreen=cam:WorldToScreenPoint(part.Position)
- if not onScreen or screen.Z<=0 then return end
- return (Vector2.new(screen.X,screen.Y)-mouse).Magnitude
-end
-local function geometry(model,def)
- return distanceFor(model,def,Input:GetMouseLocation(),workspace.CurrentCamera)
-end
-local function calibrate(values,now)
- if values.n~=2 or typeof(values[1])~='Instance' or not values[1]:IsA('Model') or not finite(values[2]) or values[2]<0 then return end
- local model=values[1];local a=actor(model);if not a then return end
- local cam=workspace.CurrentCamera;if not cam then return end
- local mouse=Input:GetMouseLocation()
- local predicted={};local available=false
- for _,def in ipairs(modeDefs) do
-  local value=distanceFor(model,def,mouse,cam)
-  if finite(value) then predicted[def.id]=value;available=true end
- end
- if not available then return end
- calibration.n=calibration.n+1
- calibration.min=math.min(calibration.min,values[2]);calibration.max=math.max(calibration.max,values[2])
- if not calibration.actors[model] then
-  calibration.actors[model]=true;calibration.owners[model]=a.owner;calibration.actorCount=calibration.actorCount+1
- end
- local eligibleActor,reason=eligibleReceiver(model)
- if eligibleActor then observed[model]={name=eligibleActor.name,time=now} end
- if reason then teamRejects[reason]=(teamRejects[reason] or 0)+1 end
- for _,def in ipairs(modeDefs) do
-  local value=predicted[def.id]
-  if value then
-   local m=calibration.modes[def.id] or {n=0,hits=0,error=0,maxError=0,streak=0};calibration.modes[def.id]=m
-   local error=math.abs(value-values[2]);m.n=m.n+1;m.error=m.error+error;m.maxError=math.max(m.maxError,error)
-   if error<=.05 then m.hits=m.hits+1;m.streak=m.streak+1 else m.streak=0 end
-  end
- end
- if calibration.examples<8 then
-  calibration.examples=calibration.examples+1
-  local row={};for _,def in ipairs(modeDefs) do if predicted[def.id] then row[#row+1]=def.id..'='..string.format('%.2f',predicted[def.id]) end end
-  log('R2_SAMPLE',clean(a.name)..'|actual='..string.format('%.2f',values[2])..'|'..table.concat(row,','))
- end
-end
-local function chooseNumericMode()
- local m=calibration.modes.ROOT_SCREEN_RAW
- if m and m.streak>=3 then return modeDefs[1] end
-end
-local function targetStillValid()
- if not locked then return false,'NOT_LOCKED',true end
- local a,reason=eligibleReceiver(locked.model)
- if not a then return false,reason or 'INELIGIBLE',true end
- local cam=workspace.CurrentCamera;local root=locked.model:FindFirstChild('HumanoidRootPart')
- if not cam then return false,'NO_CAMERA',false end
- if not root then return false,'NO_ROOT',false end
- local point,visible=cam:WorldToScreenPoint(root.Position)
- if point.Z<=0 then return false,'BEHIND_CAMERA',false end
- if not visible then return false,'OFFSCREEN',false end
- return true,'VISIBLE',false
-end
-local function apply(values)
- local now=os.clock()
- if phase=='OVERRIDE' and now-phaseAt>=60 then phase='DONE';return values end
- local out=values;local changed=false
- if phase=='OVERRIDE' and numericMode and targetStillValid() then
-  if values.n==2 and (values[1]==nil or (typeof(values[1])=='Instance' and values[1]:IsA('Model'))) and type(values[2])=='number' then
-   local distance=geometry(locked.model,numericMode)
-   if finite(distance) and distance>=0 then
-    out={n=2,[1]=locked.model,[2]=distance};changed=true;overrideCalls=overrideCalls+1;lastForcedAt=now
-    if values[1]~=locked.model then differentCalls=differentCalls+1 end
-   end
-  else tupleErrors=tupleErrors+1 end
- end
- if now-lastCaptured>=.1 then
-  lastCaptured=now;serial=serial+1
-  if phase=='VERIFY' then calibrate(values,now) end
-  latest={t=now,id=serial,normal=values[1],number=values[2],out=out[1],outNumber=out[2],forced=changed}
- end
- return out
-end
-local function makeWrapper(fn)
- return function(...)
-  if stopped then return fn(...) end
-  calls=calls+1;local values=pack(fn(...));returns=returns+1
-  if not stopped then
-   local ok,out=pcall(apply,values)
-   if ok and type(out)=='table' then values=out else captureErrors=captureErrors+1 end
-  end
-  return unpackValues(values,1,values.n)
- end
-end
-local function install()
- local readable,current=readSlot()
- if not readable or not fingerprint(current) then finish('SELECTOR_FINGERPRINT_MISMATCH');return end
- local t=readAll(anchor.fn)
- if stopped then return end
- if not t or rawget(t,4)~=marker or rawget(t,14)~=current then finish('ANCHOR_CHANGED');return end
- original=current;wrapper=makeWrapper(original)
- writeAttempted=true;wrapperAbsent=false;restoreState='WRAPPER_INSTALLING';gui:SetAttribute('WrapperAbsent',false)
- writeInFlight=true
- local ok=pcall(setuv,anchor.fn,14,wrapper)
- writeInFlight=false
- local good,after=readSlot()
- -- A write API may yield. If a stop raced with it, recheck cleanup now.
- if stopped then finish('STOP_DURING_INSTALL');return end
- if not ok or not good or after~=wrapper then finish('INSTALL_NOT_CONFIRMED');return end
- installedAt=os.clock();phaseAt=installedAt;phase='VERIFY';restoreState='WRAPPER_PRESENT'
- log('INSTALLED','target4/getter14; ROOT_SCREEN_RAW verification; <=78s installed')
-end
-
-local function beginOverride()
- local current=latest and latest.normal;local choice=nil;local choiceDistance=math.huge
- for model,entry in pairs(observed) do
-  if model~=current and os.clock()-entry.time<=16 then
-   local a=eligibleReceiver(model)
-   local root=model:FindFirstChild('HumanoidRootPart');local cam=workspace.CurrentCamera
-   if a and root and cam then
-    local point,visible=cam:WorldToScreenPoint(root.Position)
-    if visible and point.Z>0 then
-     local value=geometry(model,numericMode)
-     if finite(value) and value<choiceDistance then choice={model=model,name=a.name};choiceDistance=value end
-    end
-   end
-  end
- end
- if not choice then return false end
- locked=choice;phase='OVERRIDE';phaseAt=os.clock()
- glow=Instance.new('Highlight');glow.Name='PELICAN_CONTROL_TARGET';glow.Adornee=choice.model
- glow.FillColor=Color3.fromRGB(0,255,80);glow.OutlineColor=Color3.fromRGB(0,255,80);glow.FillTransparency=.55
- glow.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop;glow.Parent=gui
- log('OVERRIDE_BEGIN',clean(choice.name)..'|model='..clean(choice.model.Name)..'|numeric='..numericMode.id)
- return true
-end
-local function observeReturn()
- local state,label=hudState();local key=state..'|'..clean(label)
- if key~=lastHud then hudChanges=hudChanges+1;lastHud=key;log('HUD',key) end
- local sample=latest;if not sample or sample.id==lastProcessed then return end
- lastProcessed=sample.id;processed=processed+1
- local normal=actor(sample.normal)
- if normal and normal.name~=lastNormalName then lastNormalName=normal.name;log('NORMAL_TARGET',clean(normal.name)) end
- if normal then lastNormal=normal.model end
- if phase=='VERIFY' then
-  local mode=chooseNumericMode()
-  if mode then
-   if not numericMode then numericMode=mode;log('KNOWN_FORMULA_VERIFIED',mode.id) end
-   beginOverride()
-  end
- elseif phase=='OVERRIDE' and state=='LIVE' and sample.forced and os.clock()-sample.t<.25 then
-  local a=actor(locked.model)
-  hudChecks=hudChecks+1;local hit=matches(a,label)
-  if hit then hudHits=hudHits+1 end
-  if sample.normal~=locked.model then normalDifferentChecks=normalDifferentChecks+1;if hit then normalDifferentHits=normalDifferentHits+1;lastDifferentHudAt=os.clock() end end
-  if not firstHudConfirmed and normalDifferentChecks>=5 and normalDifferentHits/normalDifferentChecks>=.95 then
-   firstHudConfirmed=os.clock();log('HUD_CONTROL_CONFIRMED',clean(locked.name)..'|normal target differs')
-  end
- end
-end
-local function vec(v)return string.format('%.2f,%.2f,%.2f',v.X,v.Y,v.Z)end
-local function rootPosition(model)
- local root=model and model:FindFirstChild('HumanoidRootPart');return root and vec(root.Position) or 'NONE'
-end
-local function footballPart(part,char)
- if not part:IsA('BasePart') then return false end
- if part.Name=='Football' then return true end
- local parent=part.Parent
- for _=1,3 do
-  if not parent or parent==char then break end
-  if parent.Name=='Football' then return true end
-  parent=parent.Parent
- end
- return false
-end
-
-local function addBall(part)
- if stopped or ballSet[part] or not footballPart(part,me.Character) then return end
- if #ballParts>=64 then
-  local keep={};ballSet={}
-  for _,old in ipairs(ballParts) do if old.Parent then keep[#keep+1]=old;ballSet[old]=true else ballBorn[old]=nil end end
-  ballParts=keep
- end
- if #ballParts>=64 then ballCapHits=ballCapHits+1;return end
- ballParts[#ballParts+1]=part;ballSet[part]=true;ballBorn[part]=os.clock()
-end
-local function carrier(part)
- local a=actor(part);if a then return a end
- local ok,list=pcall(function()return part:GetConnectedParts(false)end)
- if ok and type(list)=='table' then
-  for i=1,math.min(#list,16) do local owner=actor(list[i]);if owner then return owner end end
- end
-end
-local function seedBalls()
- local watched,c=pcall(function()return workspace.DescendantAdded:Connect(addBall)end)
- if watched then watchers[#watchers+1]=c end
- local children=workspace:GetChildren()
- for i=1,math.min(#children,256) do
-  local obj=children[i];addBall(obj)
-  if obj.Name=='Football' then
-   local ds=obj:GetDescendants();for j=1,math.min(#ds,64) do addBall(ds[j]) end
-  end
- end
-end
-local function throwReady(now)
- return phase=='OVERRIDE' and firstHudConfirmed and lastDifferentHudAt and now-lastDifferentHudAt<.4
-  and lastForcedAt and now-lastForcedAt<.25 and targetStillValid()
-end
-local function startFlight(part,now,origin)
- local recent=latest and latest.forced and now-latest.t<.3
- local different=latest and latest.normal~=locked.model
- local _,label=hudState()
- ballContext='origin='..origin..';recentForced='..tostring(recent)..';normalDifferent='..tostring(different)
-  ..';HUD='..clean(label)..';locked='..clean(locked.name)
- flight={part=part,started=now,origin=origin,lockedModel=locked.model,normalModel=latest and latest.normal}
- ballot='RELEASE_CANDIDATE'
- log('BALL_RELEASE_CANDIDATE',ballContext)
-end
-local function observeBall(now)
- if now>=nextBallFind then
-  nextBallFind=now+.2
-  local char=me.Character
-  if char then
-   local ds=char:GetDescendants()
-   for i=1,math.min(#ds,400) do addBall(ds[i]) end
-  end
-  local root=char and char:FindFirstChild('HumanoidRootPart')
-  if root then
-   for _,part in ipairs(ballParts) do
-    if part.Parent and (part.Position-root.Position).Magnitude<18 then
-     local owner=carrier(part)
-     if owner and owner.model==char then heldBall=part;lastHeldAt=now;lastHeldPosition=part.Position;break end
-    end
-   end
-  end
- end
- if phase=='OVERRIDE' and firstHudConfirmed and not flight and heldBall and lastHeldAt and now-lastHeldAt<=.75 then
-  -- A run with the ball remains carried, even if its position or velocity changes.
-  local oldOwner=heldBall.Parent and carrier(heldBall)
-  if not oldOwner then
-   if heldBall.Parent and heldBall.AssemblyLinearVelocity.Magnitude>35 then
-    startFlight(heldBall,now,'SAME_PART')
-   elseif lastHeldPosition then
-    local choice=nil;local closest=30
-    for _,part in ipairs(ballParts) do
-     if part.Parent and part~=heldBall and (ballBorn[part] or 0)>=lastHeldAt-.15 and part.AssemblyLinearVelocity.Magnitude>35 then
-      local distance=(part.Position-lastHeldPosition).Magnitude
-      if distance<closest and not carrier(part) then closest=distance;choice=part end
-     end
-    end
-    if choice then startFlight(choice,now,'CLONE_CANDIDATE') end
-   end
-  end
- end
- if flight and now>=nextBallSample and ballSamples<120 then
-  nextBallSample=now+.05
-  local part=flight.part
-  if not part.Parent or now-flight.started>6 then return end
-  local owner=carrier(part)
-  if owner then
-   if not possessionAfter then
-    possessionAfter=clean(owner.name);log('BALL_CARRIER_AFTER_RELEASE',possessionAfter..'|origin='..flight.origin)
-    ballot=owner.model==flight.lockedModel and 'LOCKED_RECEIVER_POSSESSION_OBSERVED' or 'OTHER_RECEIVER_POSSESSION_OBSERVED'
-   end
-   return
-  end
-  ballSamples=ballSamples+1
-  ballRows[#ballRows+1]='B|'..string.format('%.3f',now-started)..'|'..vec(part.Position)..'|'..rootPosition(flight.lockedModel)..'|'..rootPosition(flight.normalModel)
- end
-end
-local function summarize()
- if firstHudConfirmed then return 'HUD_CONTROL_CONFIRMED_THROW_UNVERIFIED' end
- if overrideCalls>0 then return 'OVERRIDE_SENT_HUD_UNCONFIRMED' end
- if numericMode then return 'NUMERIC_CONFIRMED_NO_VERIFIED_TARGET' end
- return 'NUMERIC_RETURN_UNCONFIRMED'
-end
-task.spawn(function()
- while not stopped do
-  local ok,err=pcall(function()
-   local now=os.clock()
-   if phase=='DONE' or (phase=='OVERRIDE' and now-phaseAt>=60) then finish(summarize());return end
-   if phase=='VERIFY' and now-phaseAt>=15 then finish(summarize());return end
-   if installedAt and now-installedAt>=78 then finish(summarize());return end
-   if cancelled() then finish('LOADER_CANCELLED');return end
-  end)
-  if not ok then runtimeError(err);finish('WATCHDOG_ERROR');return end
-  task.wait(0.2)
- end
+    local info=control('TextLabel','Status','Practice - independent',100)
+    local previousButton=control('TextButton','Previous','Previous receiver')
+    local nextButton=control('TextButton','Next','Next receiver')
+    local typeButton=control('TextButton','Mode','Bullet')
+    local manual=control('TextButton','Calculation',engine.q.ManualType)
+    local power=control('TextBox','Power',tostring(engine.q.Power))
+    local angle=control('TextBox','Angle',tostring(engine.q.Angle))
+    local fire=control('TextButton','Throw','THROW (F5)')
+    local export=control('TextButton','Copy','COPY REPORT')
+    local stop=control('TextButton','Stop','STOP');stop.BackgroundColor3=Color3.fromRGB(155,35,40)
+    connect(previousButton.Activated,function() receivers();if #list>0 then index=(index-2)%#list+1;target=list[index] end end)
+    connect(nextButton.Activated,function() receivers();if #list>0 then index=index%#list+1;target=list[index] end end)
+    connect(typeButton.Activated,function() mode=modeNames[(table.find(modeNames,mode) or 1)%#modeNames+1];typeButton.Text=mode end)
+    connect(manual.Activated,function() engine.Set('ManualType',engine.q.ManualType=='Power' and 'Angle' or 'Power');manual.Text=engine.q.ManualType end)
+    connect(power.FocusLost,function() engine.Set('Power',tonumber(power.Text));power.Text=tostring(engine.q.Power) end)
+    connect(angle.FocusLost,function() engine.Set('Angle',tonumber(angle.Text));angle.Text=tostring(engine.q.Angle) end)
+    connect(fire.Activated,controller.Throw);connect(export.Activated,copy)
+    connect(stop.Activated,function() if context.RequestStop then context.RequestStop('USER_END') else controller.Stop('USER_END') end end)
+    connect(game:GetService('RunService').Heartbeat,function()
+        if os.clock()-lastPaint<.15 then return end;lastPaint=os.clock();receivers()
+        local shot,reason=controller.Preview()
+        info.Text='PRACTICE - INDEPENDENT\n'..(target and target.Name or 'Choose a receiver')..' | '..mode..'\n'
+            ..(shot and string.format('%.2fs | power %.0f | %.1f degrees',shot.Time,shot.Power,math.deg(shot.Pitch)) or reason or status)
+    end)
+    if me.OnTeleport then connect(me.OnTeleport,function() controller.Stop('TELEPORT') end) end
+    controller.UI=PelicanUI.Attach(controller,gui,{Context=context,Title='FF3 Practice',Keys={F5=controller.Throw,F8=copy},Hint='F5: throw | F8: report | Right Shift: fold'})
 end)
-task.spawn(function()
- while not stopped do
-  local ok,err=pcall(copy,false)
-  if not ok then runtimeError(err);finish('REPORT_ERROR');return end
-  task.wait(8)
- end
-end)
-task.spawn(function()
- local ok,err=pcall(function()
-  if not selftest() then finish('CAPABILITY_SELFTEST_FAILED');return end
-  local ballOk=pcall(seedBalls);if not ballOk then ballErrors=ballErrors+1 end
-  local got,core=pcall(function()return game:GetService('CoreGui')end);if got then roots[#roots+1]=core end
-  local function enqueue(o)
-   if stopped or not o or scanSeen[o] or o==gui or o:IsDescendantOf(gui) then return end
-   if #scanQueue>=6000 then limits.scanCap=(limits.scanCap or 0)+1;return end
-   scanSeen[o]=true;scanQueue[#scanQueue+1]=o
-  end
-  for _,root in ipairs(roots) do
-   local watched,c=pcall(function()return root.DescendantAdded:Connect(function(o)addLabel(o);addBall(o);enqueue(o)end)end)
-   if watched then watchers[#watchers+1]=c end
-   enqueue(root)
-  end
-  local function scanTick()
-   for _=1,64 do
-    if stopped or scanHead>#scanQueue then break end
-    local o=scanQueue[scanHead];scanQueue[scanHead]=false;scanHead=scanHead+1
-    if o and (o.Parent or o==pg or o==roots[2]) then
-     addLabel(o);addBall(o)
-     local kids=o:GetChildren()
-     for i=1,math.min(#kids,512) do enqueue(kids[i]) end
-    end
-   end
-   if scanHead>#scanQueue then scanQueue={};scanHead=1;scanSeen={} end
-  end
-  local nextLocate,nextDiscovery,nextStatus=0,0,0
-  while not stopped do
-   local now=os.clock()
-   if cancelled() then finish('LOADER_CANCELLED');return end
-   scanTick()
-   if not anchor then
-    if now>=nextDiscovery then discover();nextDiscovery=os.clock()+8 end
-    if not inGuiRoots(hud) and now>=nextLocate then locate();nextLocate=os.clock()+.2 end
-    if stopped then return end
-    bind()
-    if anchor then install() end
-   elseif installedAt then
-    local readable,current=readSlot()
-    if not readable then finish('ANCHOR_READ_FAILED');return end
-    if current~=wrapper then finish('CALL_SITE_CHANGED');return end
-    local t=readAll(anchor.fn)
-    if not t then finish('ANCHOR_READ_FAILED');return end
-    local currentTarget=rawget(t,4)
-    if currentTarget~=nil and (typeof(currentTarget)~='Instance' or not currentTarget:IsA('Attachment') or currentTarget.Name~='wrAtt') then
-     finish('TARGET_CAPTURE_SHAPE_CHANGED');return
-    end
-    if phase=='OVERRIDE' then
-     local valid,reason,hard=targetStillValid()
-     if reason~=targetReason then
-      targetReason=reason;log('TARGET_STATE',reason)
-      if not valid then pauseEvents=pauseEvents+1 end
-      if glow then glow.FillColor=valid and Color3.fromRGB(0,255,80) or Color3.fromRGB(255,190,0) end
-     end
-     if hard then finish('LOCKED_TARGET_'..reason);return end
-    end
-    observeReturn()
-    local ballOk=pcall(observeBall,now);if not ballOk then ballErrors=ballErrors+1 end
-   end
-   if stopped then return end
-   if now>=nextStatus then
-    local status='WAIT YUNA / AIM A-B-A'
-    if phase=='VERIFY' then status=numericMode and 'AIM TWO RECEIVERS' or ('R2 '..calibration.n..'/3')
-    elseif phase=='OVERRIDE' then
-     local left=math.max(0,math.ceil(60-(now-phaseAt)))
-     if targetReason~='VISIBLE' then status='PAUSED '..targetReason..': bring '..clean(locked.name)..' into view'
-     elseif throwReady(now) then status='THROW '..clean(locked.name)
-     else status='LOCK '..clean(locked.name)..': aim at another receiver; keep green in view' end
-     status=status..' / '..left..'s'
-    end
-    pill.Text=status:sub(1,24)
-    nextStatus=now+0.5
-   end
-   task.wait(0.1)
-  end
- end)
- if not ok then runtimeError(err);finish('SCRIPT_ERROR') end
-end)
-
-local controller={Version=VERSION,Route='ff3-practice'}
-controller.Stop=function(reason)
- if guiDestroyed and stopped and wrapperAbsent and #watchers==0 and glow==nil then return true end
- local clean=finish(reason or 'CONTROLLER_STOP')
- if clean then destroyGui() end
- return clean
-end
-controller.GetReport=function()return report(stopped)end
-controller.IsStopped=function()return stopped end
-controller.IsClean=function()return stopped and not finishing and wrapperAbsent and #watchers==0 and glow==nil end
--- Shared native UI lifecycle; destroying the owning GUI disconnects all UI input.
-controller.UI = PelicanUI.Attach(controller, gui, {Context = loaderContext, Title = 'FF3 Practice', Grids = {[surface] = {pill, button}},})
+if not built then controller.Stop('STARTUP_ERROR');error(why) end
+env[KEY]=controller
 return controller

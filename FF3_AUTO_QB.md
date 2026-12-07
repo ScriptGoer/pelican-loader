@@ -1,5 +1,7 @@
 # FF3 Auto QB: adaptive Bullet power and retained history
 
+**Current release: V27 independent engine.** Use [FF3_INDEPENDENT.md](FF3_INDEPENDENT.md) for setup, owned leads/power/angle, current packet/validation limits and the passive probe. The V26 mechanics and original test counts recorded below are historical. Their Yuna dependencies and settings instructions do not apply to V27.
+
 Loader V3 adds a [native desktop/mobile interface](PLATFORM_SUPPORT.md) around these mechanics. Desktop controls start expanded; mobile controls remain foldable. **STOP** ends the session, **RELOAD** or F6 requests confirmed teardown/reload, and F8 copies the report. Position references below describe the historical compact layout; use the same named controls in the new panel.
 
 V26.22 adds a TRUST-only ordinary Bullet/Dime exception for a trailing corner

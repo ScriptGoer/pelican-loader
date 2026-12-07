@@ -1,5 +1,7 @@
 # Pelican Loader V3: native PC and mobile interfaces
 
+**Follow-on release: FF3 V27 independent rewrite.** See [FF3_INDEPENDENT.md](FF3_INDEPENDENT.md). This file records the original native-platform migration; its V26/V13 payload is historical. The current manifest is authoritative for active immutable source pins.
+
 All four active routes now select immutable module payload
 `86c90f8ddff1872e485d3b4a1a8ff8c25e44c40d`. That payload contains the migrated
 FF3 V26.22 Auto QB, V13 practice controller and Threshold V1 modules. Their

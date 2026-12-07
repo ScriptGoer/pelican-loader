@@ -429,7 +429,9 @@ shutdown = function(reason)
         end
     end
     for connection in pairs(connections) do safeDisconnect(connection) end
-    for instance in pairs(ownedInstances) do destroyOwned(instance) end
+    -- A parent teardown also removes tracked descendants. Iterate a snapshot so
+    -- those removals cannot invalidate the live ownership table's next key.
+    for instance in pairs(table.clone(ownedInstances)) do destroyOwned(instance) end
     if Lighting then
         for property, value in pairs(originalLighting) do
             local ok, problem = pcall(function() Lighting[property] = value end)

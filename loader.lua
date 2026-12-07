@@ -330,12 +330,12 @@ local manifest = {
     Places = {
         [82866880824588] = {
             Name = "FF3 live", Game = "FF3", Ref = "86c90f8ddff1872e485d3b4a1a8ff8c25e44c40d",
-            Path = "games/ff3/auto_qb.lua", Version = "PELICAN_FF3_V26",
+            Path = "games/ff3/auto_qb.lua", Version = "PELICAN_FF3_V27",
             Experimental = true, Policy = "LIVE_HUMAN_TEAMMATES",
         },
         [81310542478972] = {
             Name = "FF3 practice", Game = "FF3", Ref = "86c90f8ddff1872e485d3b4a1a8ff8c25e44c40d",
-            Path = "games/ff3/practice.lua", Version = "PELICAN_FF3_V13",
+            Path = "games/ff3/practice.lua", Version = "PELICAN_FF3_PRACTICE_V27",
             Experimental = true, Policy = "PRACTICE_EXPLICIT_TEAMLESS",
         },
         [78453398695059] = {

@@ -5,6 +5,7 @@ local function setup(mode)
     active = Mock.new(mode)
     game, workspace, task = active.game, active.workspace, active.task
     Instance, Vector2, Vector3, UDim2, UDim, Color3, Enum = Mock.Instance, Mock.Vector2, Mock.Vector3, Mock.UDim2, Mock.UDim, Mock.Color3, Mock.Enum
+    getfenv().typeof = Mock.typeof -- invalidate Luau's builtin fastcall cache for service doubles
     getgenv = function() return active.env end
     return active
 end
