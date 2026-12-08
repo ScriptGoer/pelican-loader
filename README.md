@@ -20,8 +20,8 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-lo
 |---|---|---|
 | FF3 live `82866880824588` | Casual Auto QB; LOS/movement gates and blacklist | V28 independent |
 | FF3 practice `81310542478972` | Built-in AUTO; automatic or fixed throw type | V28 independent |
-| Threshold lobby `78453398695059` | Opt-in feature menu | Threshold V1 + cleanup fix (`ec883b5`) |
-| Threshold Chase `129085487311457` | Same menu; Eli/Scrow phase-aware features | Threshold V1 + cleanup fix (`ec883b5`) |
+| Threshold lobby `78453398695059` | Opt-in feature menu | Threshold V1 + cleanup fix (`9379ad2`) |
+| Threshold Chase `129085487311457` | Same menu; Eli/Scrow phase-aware features | Threshold V1 + cleanup fix (`9379ad2`) |
 
 All active routes pin the same immutable current runtime payload. Original release tags remain preserved. [Migration release notes and review entry](RELEASE_NOTES.md).
 

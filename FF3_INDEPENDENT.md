@@ -15,7 +15,7 @@ The competitive entry uses the same independent live engine with its existing
 league profile.
 
 The active module payload is immutable commit
-`ec883b50fb30a2bc507b17355b40c2a5f40abe02`. The maintained `games/ff3/live.lua`
+`9379ad2e89c11d7caa648aa8a51c545c749b817f`. The maintained `games/ff3/live.lua`
 compatibility entry also delegates to the independent controller; historical
 wrapper implementations remain available only in their older release snapshots.
 
