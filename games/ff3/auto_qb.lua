@@ -161,7 +161,7 @@ function UI.Mount(gui, spec)
             body.Visible, hint.Visible = not preference.Collapsed, not preference.Collapsed
             grip.Visible = c.Platform.Mode == 'Desktop' and not preference.Collapsed
             header.Text = (preference.Collapsed and '+ ' or '- ') .. (spec.Title or id) .. '  |  ' .. c.Platform.Mode
-            hint.Text = c.Platform.Mode == 'Desktop' and (spec.Hint or 'Insert: hide/show  |  Drag title  |  Resize +') or 'Tap title to fold  |  Drag title to move'
+            hint.Text = c.Platform.Mode == 'Desktop' and (spec.Hint or 'PgUp: hide/show  |  Drag title  |  Resize +') or 'Tap title to fold  |  Drag title to move'
             local width, gap, y, column, rowHeight = geometry.Width - 24, 8, 0, 0, 0
             for _, item in ipairs(widgets) do
                 local object, slot = item.Object, item.Slot
@@ -279,7 +279,7 @@ function UI.Mount(gui, spec)
     local hiddenByKey = false
     connect(input.InputBegan, function(event, processed)
         if input:GetFocusedTextBox() then return end
-        if event.KeyCode == Enum.KeyCode.Insert then
+        if event.KeyCode == Enum.KeyCode.PageUp then
             if not gui.Enabled and not hiddenByKey then return end
             hiddenByKey = not hiddenByKey
             dragging, resizing = nil, nil
@@ -5326,7 +5326,7 @@ local built,buildError=pcall(function()
         if value:find('Started',1,true) or value:find('InProgress',1,true) then controller.Stop('TELEPORT')
         else preserve(true) end
     end) end
-    nativeUI = PelicanUI.Attach(controller, gui, {Context = context, Title = 'FF3 Auto QB', Keys = {F8 = function() preserve(true) end, F6 = function() if context.RequestReload then context.RequestReload() end end}, Hint = 'Insert: hide/show  |  F8: copy  |  F6: reload'})
+    nativeUI = PelicanUI.Attach(controller, gui, {Context = context, Title = 'FF3 Auto QB', Keys = {F8 = function() preserve(true) end, F6 = function() if context.RequestReload then context.RequestReload() end end}, Hint = 'PgUp: hide/show  |  F8: copy  |  F6: reload'})
     controller.UI = nativeUI
     connect(Input.InputBegan,function(input,processed)
         if processed or Input:GetFocusedTextBox() then return end

@@ -161,7 +161,7 @@ function UI.Mount(gui, spec)
             body.Visible, hint.Visible = not preference.Collapsed, not preference.Collapsed
             grip.Visible = c.Platform.Mode == 'Desktop' and not preference.Collapsed
             header.Text = (preference.Collapsed and '+ ' or '- ') .. (spec.Title or id) .. '  |  ' .. c.Platform.Mode
-            hint.Text = c.Platform.Mode == 'Desktop' and (spec.Hint or 'Insert: hide/show  |  Drag title  |  Resize +') or 'Tap title to fold  |  Drag title to move'
+            hint.Text = c.Platform.Mode == 'Desktop' and (spec.Hint or 'PgUp: hide/show  |  Drag title  |  Resize +') or 'Tap title to fold  |  Drag title to move'
             local width, gap, y, column, rowHeight = geometry.Width - 24, 8, 0, 0, 0
             for _, item in ipairs(widgets) do
                 local object, slot = item.Object, item.Slot
@@ -279,7 +279,7 @@ function UI.Mount(gui, spec)
     local hiddenByKey = false
     connect(input.InputBegan, function(event, processed)
         if input:GetFocusedTextBox() then return end
-        if event.KeyCode == Enum.KeyCode.Insert then
+        if event.KeyCode == Enum.KeyCode.PageUp then
             if not gui.Enabled and not hiddenByKey then return end
             hiddenByKey = not hiddenByKey
             dragging, resizing = nil, nil
@@ -503,7 +503,7 @@ local function buildUI(player)
             session.Stop("USER_END")
             copyReport()
         end)
-        loaderUI = PelicanUI.Mount(gui, {Context = session.Context, Title = 'Pelican Loader', Keys = {F8 = copyReport}, Hint = 'Insert: hide/show  |  F8: copy report', Grids = {[panel] = {details, copyButton}}})
+        loaderUI = PelicanUI.Mount(gui, {Context = session.Context, Title = 'Pelican Loader', Keys = {F8 = copyReport}, Hint = 'PgUp: hide/show  |  F8: copy report', Grids = {[panel] = {details, copyButton}}})
     end)
     if not ok then record("UI_FAILURE", problem); removeUI() end
 end
