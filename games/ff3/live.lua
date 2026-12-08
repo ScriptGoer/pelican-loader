@@ -8,7 +8,7 @@ if context.SourceMode=='BUNDLED' or context.Sources~=nil then
     source=context.Sources and context.Sources['games/ff3/auto_qb.lua']
 else
     local base=context.BaseUrl or 'https://raw.githubusercontent.com/ScriptGoer/pelican-loader'
-    local ref=context.Ref or 'c06fe49091fb3720e0478aa6d8e5d78bf3d3a9ab'
+    local ref=context.Ref or '54bd65be2f65b11628d7f853b98312983ec9857a'
     assert(type(base)=='string' and base:match('^https://[^/%s]+/.+') and not base:find('[?#\\%s@]'),'Invalid repository URL')
     assert(type(ref)=='string' and ref:match('^[%w_%.%-]+$') and ref~='.' and ref~='..','Invalid release ref')
     source=game:HttpGet(base..'/'..ref..'/games/ff3/auto_qb.lua')
