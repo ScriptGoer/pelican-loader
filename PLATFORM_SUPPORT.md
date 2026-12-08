@@ -1,5 +1,7 @@
 # Desktop and mobile support
 
+FF3 V28 uses a [Pelican-owned engine](FF3_INDEPENDENT.md) in the shared desktop/mobile interface. The active practice controller has built-in AUTO and automatic or fixed throw types on both platforms. [Formula and automation](FF3_FORMULA.md). The preserved V13 wrapper references in the original audit below are historical.
+
 Pelican Loader V3 uses the same game modules and lifecycle on PC and mobile.
 The shared interface runtime lives in `shared/platform.lua`. `tools/build.py`
 embeds an identical copy in each standalone UI entry point, avoiding an extra

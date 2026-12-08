@@ -1,5 +1,7 @@
 # Pelican Loader V3: native PC and mobile interfaces
 
+**Follow-on release: FF3 V28 independent engine and automation.** See [FF3_FORMULA.md](FF3_FORMULA.md) for the legacy calculation, built-in practice AUTO and automatic type selection, and [FF3_INDEPENDENT.md](FF3_INDEPENDENT.md) for architecture, controls and live evidence. Review it on `ff3-independent-v27` (PR #3, stacked on native PC/mobile PR #2); main acquires it after merge. The current suite passes 124 tests and compiles all 23 release chunks plus both embedded runners. This file otherwise records the original platform migration; its V26/V13 payload and test counts below are historical. The current manifest is authoritative for active immutable pins.
+
 All four active routes now select immutable module payload
 `86c90f8ddff1872e485d3b4a1a8ff8c25e44c40d`. That payload contains the migrated
 FF3 V26.22 Auto QB, V13 practice controller and Threshold V1 modules. Their

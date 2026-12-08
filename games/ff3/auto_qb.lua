@@ -313,21 +313,441 @@ end
 return UI
 end)()
 -- END GENERATED PLATFORM
--- PELICAN_FF3_V26 (ff3-v26.22): TRUST trailing-corner burn windows.
+-- BEGIN GENERATED FF3 ENGINE
+local PelicanBallistics = (function()
+-- Pelican-owned projectile interception. No game services, source inspection or I/O.
+local B = {Version = 'PELICAN_BALLISTICS_V1'}
+local function finite(n) return type(n)=='number' and n==n and math.abs(n)<math.huge end
+local function valid(v) return (typeof(v)=='Vector3' or type(v)=='table') and finite(v.X) and finite(v.Y) and finite(v.Z) end
+local function norm(x,y,z)
+    local m=math.sqrt(x*x+y*y+z*z)
+    if m<1e-8 then return nil end
+    return x/m,y/m,z/m
+end
+local function root(fn,lo,hi,flo)
+    for _=1,40 do
+        local mid=(lo+hi)*.5;local f=fn(mid)
+        if f==nil then return nil end
+        if (f>=0)==(flo>=0) then lo=mid;flo=f else hi=mid end
+    end
+    return (lo+hi)*.5
+end
+function B.Solve(r)
+    if type(r)~='table' or not valid(r.Head) or not valid(r.Target) or not valid(r.Velocity) then return nil,'INVALID_POSE' end
+    local g,ping=r.Gravity or 28,r.Ping or 0
+    local power,angle=r.Power or 95,r.Angle or 45
+    local lx,ly=r.LeadX or 0,r.LeadY or 0
+    local horizon=r.MaxFlight or 8
+    if r.ManualType~=nil and r.ManualType~='Power' and r.ManualType~='Angle' then return nil,'INVALID_SETTINGS' end
+    if not finite(g) or g<=0 or g>1000 or not finite(ping) or ping<0 or ping>1
+        or not finite(power) or power<1 or power>95 or not finite(angle) or angle<=0 or angle>=89.9
+        or not finite(lx) or math.abs(lx)>30 or not finite(ly) or math.abs(ly)>30
+        or not finite(horizon) or horizon<.1 or horizon>12 then return nil,'INVALID_SETTINGS' end
+    local hx,hy,hz=r.Head.X,r.Head.Y,r.Head.Z
+    local tx,ty,tz=r.Target.X,r.Target.Y,r.Target.Z
+    local vx,vz=r.Velocity.X,r.Velocity.Z
+    if math.sqrt(vx*vx+vz*vz)>80 then return nil,'TARGET_SPEED_OUT_OF_RANGE' end
+    local nx,ny,nz=norm(tx-hx,ty-hy,tz-hz)
+    if not nx then return nil,'COINCIDENT_TARGET' end
+    -- Historical FF3 launch convention: 3 toward the current target, then 5
+    -- toward the predicted target and 2*sin(pitch) vertically. Solve that
+    -- convention consistently instead of borrowing another script's output.
+    local bx,by,bz=hx+nx*3,hy+ny*3,hz+nz*3
+    local speed=math.sqrt(vx*vx+vz*vz)
+    local leadX,leadZ=speed>1e-8 and vx/speed*lx or 0,speed>1e-8 and vz/speed*lx or 0
+    local targetY=ty+ly
+    local evaluations=0
+    local function sample(t,full)
+        evaluations=evaluations+1
+        local x,z=tx+vx*(t+ping)+leadX,tz+vz*(t+ping)+leadZ
+        local ux,uy,uz=norm(x-bx,targetY-by,z-bz)
+        if not ux then return nil end
+        local ox,oy,oz=bx+ux*5,by+uy*5,bz+uz*5
+        local dx,dz=x-ox,z-oz
+        local horizontal2=(dx*dx+dz*dz)/(t*t)
+        if horizontal2<1e-8 then return nil end
+        local c=(targetY-oy)/t+g*t*.5
+        local vertical=c
+        -- Monotone Newton solve accounts for the pitch-dependent launch height.
+        for _=1,7 do
+            local magnitude=math.sqrt(horizontal2+vertical*vertical)
+            local f=vertical+2/t*vertical/magnitude-c
+            local derivative=1+2/t*horizontal2/(magnitude^3)
+            vertical=vertical-f/derivative
+        end
+        local magnitude=math.sqrt(horizontal2+vertical*vertical)
+        local pitch=math.atan2(vertical,math.sqrt(horizontal2))
+        if not full then return magnitude,pitch end
+        oy=oy+2*vertical/magnitude
+        local origin=Vector3.new(ox,oy,oz)
+        local velocity=Vector3.new(dx/t,vertical,dz/t)
+        local arrival=origin+velocity*t-Vector3.new(0,.5*g*t*t,0)
+        local wanted=Vector3.new(x,targetY,z)
+        if not valid(arrival) or (arrival-wanted).Magnitude>.001 then return nil end
+        return {Origin=origin,Velocity=velocity,Arrival=arrival,Time=t,Power=magnitude,
+            Aimpoint=Vector3.new(x,ty,z),Pitch=pitch,Residual=(arrival-wanted).Magnitude,
+            Gravity=g,Evaluations=evaluations,Version=B.Version}
+    end
+    local function powered(limit)
+        local function f(t) local s=sample(t);return s and s-limit end
+        local lo,fl=.05,f(.05)
+        if not fl then return nil,'DEGENERATE_LAUNCH' end
+        if fl<0 then return nil,'FLIGHT_BELOW_MINIMUM' end
+        local minimum,minimumAt=fl,lo
+        local step=(horizon-lo)/48
+        for i=1,48 do
+            local hi=.05+step*i;local fh=f(hi)
+            if not fh then return nil,'DEGENERATE_LAUNCH' end
+            if fh<minimum then minimum,minimumAt=fh,hi end
+            if fh<=0 then return root(f,lo,hi,fl) end
+            lo,fl=hi,fh
+        end
+        -- Near maximum range, two roots may lie between coarse samples.
+        local a,b=math.max(.05,minimumAt-step),math.min(horizon,minimumAt+step)
+        for _=1,28 do
+            local p,q=a+(b-a)*.38196601125,a+(b-a)*.61803398875
+            if f(p)<f(q) then b=q else a=p end
+        end
+        local m=(a+b)*.5
+        if f(m)>1e-7 then return nil,'UNREACHABLE_AT_POWER' end
+        return root(f,.05,m,f(.05))
+    end
+    local t,reason
+    if r.ManualType=='Angle' then
+        local requested=math.rad(angle)
+        local function f(time) local _,pitch=sample(time);return pitch and pitch-requested end
+        local lo,fl=.05,f(.05)
+        if fl==nil then return nil,'DEGENERATE_LAUNCH' end
+        for i=1,64 do
+            local hi=.05+(horizon-.05)*i/64;local fh=f(hi)
+            if fh and fl*fh<=0 then
+                local at=root(f,lo,hi,fl);local needed=at and sample(at)
+                if needed and needed<=95+1e-7 then
+                    power=math.min(95,math.ceil(needed-1e-7));t,reason=powered(power);break
+                end
+            end
+            lo,fl=hi,fh or fl
+        end
+        reason=reason or 'ANGLE_UNREACHABLE'
+    else t,reason=powered(power) end
+    if not t then return nil,reason end
+    local shot=sample(t,true)
+    if not shot or not finite(shot.Power) or math.abs(shot.Power-power)>.001 then return nil,'BALLISTIC_RESIDUAL' end
+    shot.Power=power;shot.Evaluations=evaluations
+    return shot
+end
+-- Reimplementation of the historical native calculation used by pre-V27 Pelican.
+-- Pure arithmetic only. No attachment source, hooks, reflection or UI dependency.
+-- Keep its 15 prediction iterations and conditional vertical leads deliberately.
+function B.LegacySolve(r)
+    if type(r)~='table' or not valid(r.Head) or not valid(r.Target) or not valid(r.Velocity) then return nil,'INVALID_POSE' end
+    if r.Root~=nil and not valid(r.Root) or r.TargetRoot~=nil and not valid(r.TargetRoot) then return nil,'INVALID_POSE' end
+    local g,ping,power,angle=r.Gravity or 28,r.Ping or 0,r.Power or 95,r.Angle or 45
+    local lx,ly,mode=r.LeadX or 0,r.LeadY or 0,r.Mode or 'Dime'
+    if not finite(g) or g<=0 or g>1000 or not finite(ping) or ping<0 or ping>1
+        or not finite(power) or power<1 or power>95 or not finite(angle) or angle<=0 or angle>=89.9
+        or not finite(lx) or math.abs(lx)>30 or not finite(ly) or math.abs(ly)>30
+        or not ({Bullet=true,Fit=true,Dime=true,Jump=true,Dive=true})[mode]
+        or r.ManualType~=nil and r.ManualType~='Power' and r.ManualType~='Angle' then return nil,'INVALID_SETTINGS' end
+    local velocity=Vector3.new(r.Velocity.X,0,r.Velocity.Z)
+    if velocity.Magnitude>80 then return nil,'TARGET_SPEED_OUT_OF_RANGE' end
+    local delta=r.Target-r.Head
+    if delta.Magnitude<1e-8 then return nil,'COINCIDENT_TARGET' end
+    local base=r.Head+delta.Unit*3
+    local direction=(r.TargetRoot or r.Target)-(r.Root or r.Head)
+    local away=r.Velocity.Magnitude>1e-8 and direction.Magnitude>1e-8 and r.Velocity.Unit:Dot(direction.Unit)>.7
+    local elevated=away or mode=='Jump' or r.MouseAim==true
+    local input=r.Input or (r.ManualType=='Angle' and angle or power)
+    if not finite(input) or input<=0 or input>95 or not finite(r.MaxFlight or 8) or (r.MaxFlight or 8)<.1 or (r.MaxFlight or 8)>12 then return nil,'INVALID_SETTINGS' end
+    local initial=math.deg(input)>90 and math.rad(input) or input
+    local evaluations=0
+    local function low(range,height,speed)
+        local d=speed^4-g*(g*range^2+2*height*speed^2)
+        if d<0 then return math.pi/4,nil end
+        return math.atan((speed^2-math.sqrt(d))/(g*range)),math.atan((speed^2+math.sqrt(d))/(g*range))
+    end
+    local function calculate(point,pitch)
+        evaluations=evaluations+1
+        local target=point+Vector3.new(0,elevated and ly or 0,0)
+        local function geometry(p)
+            local offset=target-base;if offset.Magnitude<1e-8 then return end
+            local origin=base+offset.Unit*5+Vector3.new(0,math.sin(p)*2,0)
+            local diff=target-origin;local horizontal=Vector3.new(diff.X,0,diff.Z)
+            if horizontal.Magnitude<1e-8 then return end
+            return origin,diff,horizontal.Magnitude,horizontal.Unit
+        end
+        local origin,diff,range,unit=geometry(pitch);if not origin then return end
+        local p=power
+        if r.ManualType=='Angle' then
+            if mode=='Bullet' or mode=='Fit' then p=95
+            else
+                local denominator=2*math.cos(pitch)^2*(range*math.tan(pitch)-diff.Y)
+                if denominator<=0 then return end
+                local exact=math.sqrt(g*range^2/denominator)
+                p=math.clamp(math.ceil(exact),1,95)
+                if r.AutoCorrect then
+                    local a,b=low(range,diff.Y,exact),low(range,diff.Y,p)
+                    local corrected=pitch-(a-b)
+                    if not finite(corrected) or math.deg(corrected)>90 then corrected=math.pi/4 end
+                    pitch=math.clamp(corrected,pitch-math.rad(3.5),math.pi/2)
+                    origin,diff,range,unit=geometry(pitch);if not origin then return end
+                end
+            end
+        else
+            if mode=='Bullet' or mode=='Fit' then p=95 end
+            local high;pitch,high=low(range,diff.Y,p)
+            if not high or (p^2*math.sin(2*pitch)/g-range<7 and away) then
+                for candidate=p,95 do
+                    pitch,high=low(range,diff.Y,candidate);p=candidate
+                    if high then origin,diff,range,unit=geometry(pitch);break end
+                end
+            end
+            if not origin then return end
+            if r.PreferHighArc and mode~='Bullet' and mode~='Fit' then
+                pitch=pitch+math.rad(8.5)
+                local d=2*math.cos(pitch)^2*(range*math.tan(pitch)-diff.Y)
+                if d<=0 then return end
+                p=math.clamp(math.ceil(math.sqrt(g*range^2/d)),1,95)
+            end
+            if mode=='Bullet' or mode=='Fit' then p=95;pitch=low(range,diff.Y,p) end
+        end
+        origin,diff,range,unit=geometry(pitch);if not origin then return end
+        if (mode=='Bullet' or mode=='Fit') and r.ManualType=='Angle' then p=95;pitch=low(range,diff.Y,p) end
+        local vertical=math.sin(pitch)*p
+        local discriminant=vertical^2-2*g*diff.Y
+        if discriminant<0 then return end
+        local time=(vertical+math.sqrt(discriminant))/g
+        local launch=unit*(math.cos(pitch)*p)+Vector3.new(0,vertical,0)
+        if not finite(time) or time<.05 or time>(r.MaxFlight or 8) or not valid(launch) then return end
+        return {Origin=origin,Velocity=launch,Time=time,Power=p,Pitch=pitch,Target=target}
+    end
+    local first=calculate(r.Target,initial);if not first then return nil,'LEGACY_UNREACHABLE' end
+    local current=calculate(r.Target,first.Pitch);if not current then return nil,'LEGACY_UNREACHABLE' end
+    for _=1,15 do
+        current=calculate(r.Target+velocity*(current.Time+ping),first.Pitch)
+        if not current then return nil,'LEGACY_UNREACHABLE' end
+    end
+    local aim=r.Target
+    if velocity.Magnitude>0 then aim=aim+velocity*(current.Time+ping)+velocity.Unit*lx end
+    local shot=calculate(aim,first.Pitch);if not shot then return nil,'LEGACY_UNREACHABLE' end
+    shot.Arrival=shot.Origin+shot.Velocity*shot.Time-Vector3.new(0,.5*g*shot.Time^2,0)
+    shot.Aimpoint=aim;shot.Residual=(shot.Arrival-shot.Target).Magnitude
+    shot.Gravity=g;shot.Evaluations=evaluations;shot.Version='PELICAN_LEGACY_FORMULA_V1'
+    -- Preserve the historical numerical output, including its residual. The
+    -- main planner retains its own strict arrival/coverage rejection gates.
+    if not valid(shot.Arrival) then return nil,'LEGACY_NONFINITE_RESULT' end
+    return shot
+end
+return B
+end)()
+local PelicanFF3 = (function()
+-- Pelican's own settings and observed FF3 state/transport. Never inspects Yuna.
+local A={Version='PELICAN_FF3_ENGINE_V1'}
+local function finite(n) return type(n)=='number' and n==n and math.abs(n)<math.huge end
+local function is(object,class) return typeof(object)=='Instance' and object:IsA(class) end
+local defaults={Bullet={X=3,Y=0},Fit={X=6,Y=8},Dime={X=3,Y=7.1},Dive={X=6,Y=7.1},Jump={X=0,Y=9}}
+function A.New(context,player,physics)
+    context=context or {};assert(type(context)=='table','FF3 context must be a table')
+    local options=context.FF3Options or {};assert(type(options)=='table','FF3 options must be a table')
+    assert(player and type(physics)=='table' and type(physics.Solve)=='function','Player and solver required')
+    local engine=options.Engine or {}
+    assert(type(engine)=='table','FF3.Engine must be a table')
+    assert(engine.ManualType==nil or engine.ManualType=='Power' or engine.ManualType=='Angle','Invalid Engine.ManualType')
+    assert(engine.Power==nil or finite(engine.Power) and engine.Power>=1 and engine.Power<=95,'Engine.Power must be 1..95')
+    assert(engine.Angle==nil or finite(engine.Angle) and engine.Angle>0 and engine.Angle<89,'Engine.Angle must be between 0 and 89')
+    assert(engine.Persist==nil or type(engine.Persist)=='boolean','Engine.Persist must be boolean')
+    assert(engine.Formula==nil or engine.Formula=='Legacy' or engine.Formula=='Coupled','Engine.Formula must be Legacy or Coupled')
+    assert(options.Leads==nil or type(options.Leads)=='table','FF3.Leads must be a table')
+    local stopped=false
+    local replicated=game:GetService('ReplicatedStorage')
+    local statePath=engine.StatePath
+    if statePath~=nil then
+        assert(type(statePath)=='table' and #statePath>=1 and #statePath<=12,'Engine.StatePath must be a bounded path array')
+        assert(statePath[1]=='ReplicatedStorage' or statePath[1]=='Workspace','StatePath must begin with ReplicatedStorage or Workspace')
+        for _,segment in ipairs(statePath) do assert(type(segment)=='string' and #segment>0 and #segment<=128,'Invalid state path segment') end
+    end
+    local own={Version=A.Version,Provider='PELICAN_INDEPENDENT',LastError='NONE',StateStatus='NOT_SCANNED',StateVisited=0}
+    local q={Enabled=true,MouseAimbot={Enabled=false},AutoThrowType={Enabled=true},SelectedType='Bullet',ManualType='Power',
+        Power=95,Angle=45,Formula='Legacy',PracticeMode='Auto',PracticeArc='Low Arc',PreferHighArc=false,AutoCorrect=false,SmartPass={Enabled=false},AntiOOB={Enabled=false}}
+    own.q=q;own.leads={};own.Storage=engine.Persist==false and 'DISABLED' or 'MEMORY_ONLY'
+    local env=type(getgenv)=='function' and getgenv() or _G
+    local read,write=env.readfile or readfile,env.writefile or writefile
+    local codec=game:GetService('HttpService');local filename='pelican_ff3_engine_v1.json'
+    local function lead(value)
+        return type(value)=='table' and finite(value.X) and math.abs(value.X)<=30 and finite(value.Y) and math.abs(value.Y)<=30
+    end
+    for mode,value in pairs(defaults) do own.leads[mode]=Vector2.new(value.X,value.Y) end
+    if engine.Persist~=false and type(read)=='function' then
+        local ok,text=pcall(read,filename)
+        if ok and type(text)=='string' and #text<=16384 then
+            local decoded,s=pcall(function() return codec:JSONDecode(text) end)
+            if decoded and type(s)=='table' and s.Schema==1 and s.Provider==A.Version then
+                if finite(s.Power) and s.Power>=1 and s.Power<=95 then q.Power=s.Power end
+                if finite(s.Angle) and s.Angle>0 and s.Angle<89 then q.Angle=s.Angle end
+                if s.ManualType=='Power' or s.ManualType=='Angle' then q.ManualType=s.ManualType end
+                if s.PracticeMode=='Auto' or defaults[s.PracticeMode] then q.PracticeMode=s.PracticeMode end
+                if s.PracticeArc=='Low Arc' or s.PracticeArc=='High Arc' then q.PracticeArc=s.PracticeArc end
+                if s.Formula=='Legacy' or s.Formula=='Coupled' then q.Formula=s.Formula end
+                if type(s.Leads)=='table' then for mode,value in pairs(s.Leads) do if defaults[mode] and lead(value) then own.leads[mode]=Vector2.new(value.X,value.Y) end end end
+            else own.Storage='INVALID_CONFIG_IGNORED' end
+        end
+    end
+    q.Power=engine.Power or q.Power;q.Angle=engine.Angle or q.Angle;q.ManualType=engine.ManualType or q.ManualType
+    q.Formula=engine.Formula or q.Formula
+    for mode,value in pairs(options.Leads or {}) do assert(defaults[mode] and lead(value),'Invalid lead settings');own.leads[mode]=Vector2.new(value.X,value.Y) end
+    function own.Save()
+        if engine.Persist==false then own.Storage='DISABLED';return true end
+        if type(read)~='function' or type(write)~='function' then own.Storage='MEMORY_ONLY';return true end
+        local data={Schema=1,Provider=A.Version,Power=q.Power,Angle=q.Angle,ManualType=q.ManualType,Formula=q.Formula,PracticeMode=q.PracticeMode,PracticeArc=q.PracticeArc,Leads={}}
+        for mode,value in pairs(own.leads) do data.Leads[mode]={X=value.X,Y=value.Y} end
+        local ok=pcall(function() local text=codec:JSONEncode(data);assert(#text<=16384);write(filename,text);assert(read(filename)==text,'Readback failed') end)
+        own.Storage=ok and 'SAVED' or 'WRITE_FAILED_MEMORY_RETAINED';return ok
+    end
+    function own.Set(field,value)
+        if stopped then return false end
+        if field=='Power' then if not finite(value) or value<1 or value>95 then return false end
+        elseif field=='Angle' then if not finite(value) or value<=0 or value>=89 then return false end
+        elseif field=='ManualType' then if value~='Angle' and value~='Power' then return false end
+        elseif field=='PracticeMode' then if value~='Auto' and not defaults[value] then return false end
+        elseif field=='PracticeArc' then if value~='Low Arc' and value~='High Arc' then return false end
+        elseif field=='Formula' then if value~='Legacy' and value~='Coupled' then return false end
+        else return false end
+        q[field]=value;own.Save();return true
+    end
+    function own.SetLead(mode,x,y)
+        if stopped or not defaults[mode] or not lead({X=x,Y=y}) then return false end
+        own.leads[mode]=Vector2.new(x,y);own.Save();return true
+    end
+    function own.IsAlive() return not stopped end
+    function own.StateCurrent()
+        local s=own.state
+        return not stopped and s and is(s.Status,'StringValue') and is(s.Throwable,'BoolValue')
+            and s.Status.Parent==s.Root and s.Throwable.Parent==s.Root
+            and (s.Root==replicated or s.Root:IsDescendantOf(replicated) or s.Root==workspace or s.Root:IsDescendantOf(workspace))
+    end
+    function own.RefreshState()
+        if stopped then return false end
+        local roots={replicated,workspace}
+        if statePath then
+            local object=statePath[1]=='Workspace' and workspace or replicated
+            for i=2,#statePath do object=object and object:FindFirstChild(statePath[i]) end
+            if not object then own.state=nil;own.StateStatus='STATE_PATH_MISSING';return false end
+            roots={object}
+        end
+        local queue={};for _,object in ipairs(roots) do queue[#queue+1]={object=object,depth=0} end
+        local at,found=1,nil
+        own.StateVisited=0
+        while at<=#queue and at<=2048 do
+            local entry=queue[at];at=at+1;own.StateVisited=own.StateVisited+1
+            local object=entry.object
+            local status,throwable=object:FindFirstChild('Status'),object:FindFirstChild('Throwable')
+            if is(status,'StringValue') and is(throwable,'BoolValue') then
+                if found then own.state=nil;own.StateStatus='AMBIGUOUS_GAME_STATE';return false end
+                found={Root=object,Status=status,Throwable=throwable}
+            end
+            if not statePath and entry.depth<6 then for _,child in ipairs(object:GetChildren()) do
+                if child:IsA('Folder') or child:IsA('Model') or child:IsA('Configuration') then
+                    if #queue>=2048 then own.state=nil;own.StateStatus='STATE_SCAN_LIMIT';return false end
+                    queue[#queue+1]={object=child,depth=entry.depth+1}
+                end
+            end end
+        end
+        own.state=found;own.StateStatus=found and 'OBSERVED_STATUS_THROWABLE' or 'WAIT_REPLICATED_GAME_STATE'
+        return found~=nil
+    end
+    function own.selector() return q.Locked and q.LockedOnto or nil end
+    -- Shared numerical request construction; no state mutation, input or transport.
+    function own.Preview(model,mode,overrides)
+        if stopped then return nil,'STOPPED' end
+        local mine=player.Character
+        local head=mine and mine:FindFirstChild('Head')
+        local th=model and model:FindFirstChild('Head');local root=model and model:FindFirstChild('HumanoidRootPart')
+        if not head or not th or not root or not defaults[mode] then return nil,'POSE_UNAVAILABLE' end
+        overrides=overrides or {};local l=own.leads[mode]
+        local solve=q.Formula=='Legacy' and physics.LegacySolve or physics.Solve
+        assert(type(solve)=='function','Configured formula unavailable')
+        local mineRoot=mine:FindFirstChild('HumanoidRootPart')
+        local shot,reason=solve({Head=head.Position,Root=mineRoot and mineRoot.Position,Target=th.Position,TargetRoot=root.Position,Mode=mode,
+            Velocity=root.AssemblyLinearVelocity,Ping=player:GetNetworkPing(),AutoCorrect=q.AutoCorrect,PreferHighArc=q.PreferHighArc,
+            Input=q.ManualType=='Angle' and (overrides.Angle or q.Angle) or q.Power,
+            LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=overrides.ManualType or (q.Formula=='Coupled' and (mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType),
+            Power=overrides.Power or ((mode=='Bullet' or mode=='Fit') and 95 or q.Power),Angle=overrides.Angle or q.Angle})
+        if shot then shot.launchHead=head.Position;shot.Mode=mode end
+        return shot,reason
+    end
+    function own.solve(input,mode)
+        if stopped then return nil end
+        local model=player.Character;local target=q.LockedOnto
+        local head=model and model:FindFirstChild('Head');local th=target and target:FindFirstChild('Head');local root=target and target:FindFirstChild('HumanoidRootPart')
+        if not head or not th or not root or not defaults[mode] then own.LastError='POSE_UNAVAILABLE';return nil end
+        local shot,reason=own.Preview(target,mode,{Angle=q.ManualType=='Angle' and input or q.Angle})
+        own.LastError=reason or 'NONE';own.LastShot=shot
+        if not shot then return nil end
+        return Vector3.new(shot.Velocity.X,0,shot.Velocity.Z).Unit,shot.Origin,shot.Arrival,shot.Power,shot.Time,
+            shot.Velocity,shot.Aimpoint,shot.Pitch,mode
+    end
+    function own.GetReport()
+        return A.Version..'|PROVIDER=PELICAN_INDEPENDENT|STATE='..own.StateStatus..'|STATE_VISITED='..own.StateVisited
+            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
+    end
+    function own.ReadBall()
+        if stopped then return nil,'STOPPED' end
+        local model=player.Character
+        if not model or not model:IsDescendantOf(workspace) then return nil,'WAIT_CHARACTER' end
+        local head,root,hum=model:FindFirstChild('Head'),model:FindFirstChild('HumanoidRootPart'),model:FindFirstChildOfClass('Humanoid')
+        if not head or not root or not hum or hum.Health<=0 then return nil,'WAIT_ALIVE_CHARACTER' end
+        local found
+        for _,child in ipairs(model:GetChildren()) do if child:IsA('Tool') then
+            local handle=child:FindFirstChild('Handle');local remote=handle and handle:FindFirstChild('RemoteEvent')
+            if is(remote,'RemoteEvent') then if found then return nil,'AMBIGUOUS_EQUIPPED_BALL' end;found={tool=child,remote=remote,model=model,head=head,root=root,hum=hum} end
+        end end
+        if found then return found end
+        return nil,'WAIT_EQUIPPED_BALL'
+    end
+    local attempts=setmetatable({},{__mode='k'})
+    function own.Send(ball,shot,epoch,practice)
+        if stopped then return false,'STOPPED' end
+        if not practice and (not own.StateCurrent() or own.state.Status.Value~='InPlay' or own.state.Throwable.Value~=true) then return false,'WAIT_THROWABLE_PLAY' end
+        local current=own.ReadBall()
+        if not current or current.tool~=ball.tool or current.remote~=ball.remote or current.model~=ball.model then return false,'POSSESSION_CHANGED' end
+        if attempts[ball.tool]==epoch then return false,'REQUEST_ALREADY_ATTEMPTED' end
+        local packet,why=A.Packet(shot,practice)
+        if not packet then return false,why end
+        if not shot.launchHead or (current.head.Position-shot.launchHead).Magnitude>.5 then return false,'LAUNCH_POSE_CHANGED' end
+        attempts[ball.tool]=epoch
+        local ok=pcall(function() ball.remote:FireServer(table.unpack(packet,1,5)) end)
+        return ok,ok and 'API_ACCEPTED_UNCONFIRMED' or 'AMBIGUOUS_NO_RETRY'
+    end
+    function own.Stop() stopped=true;q.Locked=false;q.LockedOnto=nil;q.LockedOntoName=nil;own.state=nil;return true end
+    return own
+end
+function A.Packet(shot,practice)
+    if type(shot)~='table' then return nil,'INVALID_SHOT' end
+    local origin,velocity,power=shot.origin or shot.Origin,shot.velocity or shot.Velocity,shot.power or shot.Power
+    local function v(x) return (typeof(x)=='Vector3' or type(x)=='table') and finite(x.X) and finite(x.Y) and finite(x.Z) end
+    if not v(origin) or not v(velocity) or not finite(power) or power<1 or power>95 or math.abs(velocity.Magnitude-power)>.01 then return nil,'INVALID_TRAJECTORY' end
+    local unit=velocity.Unit
+    local flag=1;if practice then flag=false end
+    return {'Clicked',origin-unit*5+(practice and Vector3.new(0,0,0) or Vector3.new(70000000,0,0)),origin+unit*10000,power,flag}
+end
+return A
+end)()
+-- END GENERATED FF3 ENGINE
+-- PELICAN_FF3_V27: standalone receiver planner, owned physics and settings.
 -- Native mode overrides exist only inside protected synchronous solves. Normal
--- Yuna automatic/manual settings are restored before returning to game input.
--- Integration contract comes from the supplied readable QB source, fn13/fn37 and
--- InputBegan release. Read-only closure discovery; no getter replacement/hooks.
+-- All solve transactions touch private Pelican settings only; Yuna is optional.
+-- Ballistics and replicated-state access are generated from audited local modules.
+-- No closure discovery, getter replacement or third-party state writes.
 -- Catch windows and current server acceptance remain unverified in Roblox.
 local context = ... or {}
-local VERSION, KEY = 'PELICAN_FF3_V26', 'PELICAN_FF3_AUTO_QB'
+local VERSION, KEY = 'PELICAN_FF3_V28', 'PELICAN_FF3_AUTO_QB'
 local CFG = {Interval=.12, DiscoveryInterval=2, MaxRoster=64,
     Gravity=28,
     ThrowMargin=6, ThrowLane=4, Settle=0, MinPlayAge=0, MinDownfieldYards=6,
     MinMoveSpeed=2, MinMotionAge=.65, MotionWindow=.8, MinMotionTravel=2.4, FieldDiscoverySeconds=20, PlanCalls=6, PlanSeconds=.008, CacheAge=.36, SafeGap=.4, ReceiverSwitchYards=5}
 local Players, Run, Input = game:GetService('Players'), game:GetService('RunService'), game:GetService('UserInputService')
 local me = Players.LocalPlayer
-if not me or game.PlaceId ~= 82866880824588 then error('PELICAN V26 requires the observed FF3 live place') end
+if not me or game.PlaceId ~= 82866880824588 then error('PELICAN V28 requires the observed FF3 live place') end
 local env = type(getgenv)=='function' and getgenv() or _G
 local prior = env[KEY]
 if prior and (type(prior.Stop)~='function' or prior.Stop('REPLACED')~=true) then error('PELICAN: previous Auto QB cleanup failed') end
@@ -357,7 +777,7 @@ local blacklist=env.PELICAN_FF3_WR_BLACKLIST
 if type(blacklist)~='table' or getmetatable(blacklist)~=nil then blacklist={}; env.PELICAN_FF3_WR_BLACKLIST=blacklist end
 local stopped, cleanupComplete, inTick, auto, throwing, expanded = false, false, false, true, true, false
 local lastTick, nextDiscovery, nextSave = -math.huge, 0, 0
-local gate, copyResult, fileResult = 'WAIT_YUNA', 'NOT_REQUESTED', 'NOT_REQUESTED'
+local gate, copyResult, fileResult = 'WAIT_GAME_STATE', 'NOT_REQUESTED', 'NOT_REQUESTED'
 local fatalError, stopReason = 'NONE', 'NONE'
 local attempts, sent, ambiguous, relinquishments, nativeCalls = 0, 0, 0, 0, 0
 local receiverRejects,receiverRejectAt={},0
@@ -367,6 +787,7 @@ local lastBlockedAt,lastBlockedKey=-math.huge,''
 local opportunities, shotCache, modeChecks = {}, {}, {}
 local planRound, planDeferred, maxPlanCalls = 0, 0, 0
 local modeTransaction
+local manualTool,manualConnection
 local decisionHistory, candidateEvidence = {}, {}
 local sequence, ownedAnimation, observedThrow
 local cancelSequence, disposeAnimation
@@ -427,6 +848,8 @@ local function rememberBlocked(player,shot,reason,evidence)
 end
 local function finite(x) return type(x)=='number' and x==x and math.abs(x)<1e8 end
 local ff3Options=context.FF3Options or {}
+controller.Engine=PelicanFF3.New(context,me,PelicanBallistics)
+controller.manualInput={untilAt=0}
 if type(ff3Options)~='table' then error('PELICAN: FF3 options must be a table') end
 controller.league={mode='CASUAL',requested=ff3Options.Profile or 'AUTO',source='DEFAULT',vipSeen=false,nextCheck=0,screenDepth=ff3Options.ScreenDepthYards or 3}
 assert(({AUTO=true,CASUAL=true,LEAGUE=true})[controller.league.requested],'FF3.Profile must be AUTO, CASUAL or LEAGUE')
@@ -442,8 +865,8 @@ controller.reactivity.enabled=ff3Options.ReactiveWindows~=false
 controller.jumpTiming={delay=ff3Options.JumpDelaySeconds==nil and .075 or ff3Options.JumpDelaySeconds,status='NO_JUMP',observations=0,cancelled=0}
 assert(finite(controller.jumpTiming.delay) and (controller.jumpTiming.delay==0 or controller.jumpTiming.delay>=.05 and controller.jumpTiming.delay<=.1),'FF3.JumpDelaySeconds must be 0 or 0.05 through 0.10')
 assert(ff3Options.NativeJump==nil or type(ff3Options.NativeJump)=='boolean','FF3.NativeJump must be boolean')
-controller.nativeJump={supported=ff3Options.NativeJump~=false,enabled=ff3Options.NativeJump~=false and (ff3Options.NativeJump==true or env.PELICAN_FF3_NATIVE_JUMP~=false),status='WAIT_CHEST_THREAT'}
-env.PELICAN_FF3_NATIVE_JUMP=controller.nativeJump.enabled
+controller.nativeJump={supported=ff3Options.NativeJump~=false,enabled=ff3Options.NativeJump~=false and (ff3Options.NativeJump==true or env.PELICAN_FF3_ENGINE_JUMP~=false),status='WAIT_CHEST_THREAT'}
+env.PELICAN_FF3_ENGINE_JUMP=controller.nativeJump.enabled
 assert(ff3Options.ComebackChat==nil or type(ff3Options.ComebackChat)=='boolean','FF3.ComebackChat must be boolean')
 controller.comeback={enabled=ff3Options.ComebackChat~=false and env.PELICAN_FF3_COMEBACK_CHAT~=false,
     observations={},status='IDLE',attempts=0,outcome='NOT_REQUESTED',nextProbe=0}
@@ -679,7 +1102,7 @@ controller.history=(function()
         if not h.enabled or not started or ended or not kinds[kind] then return end
         data.Revision=data.Revision+1
         local record={Id=data.Writer..':'..data.Revision,Seq=data.Revision,Run=runId,Session=sessionId,Kind=kind,
-            Release='ff3-v26.21',Place=game.PlaceId,At=os.time(),Clock=os.clock(),Payload=safe(payload or {},0,{n=0}) or {}}
+            Release='ff3-v27-independent',Place=game.PlaceId,At=os.time(),Clock=os.clock(),Payload=safe(payload or {},0,{n=0}) or {}}
         data.Records[#data.Records+1]=record;trim();h.dirty=true
         if kind=='run_start' then total('Runs') elseif kind=='throw' then
             total('Requests');total(record.Payload.Api=='API_ACCEPTED_UNCONFIRMED' and 'Accepted' or 'Ambiguous')
@@ -701,7 +1124,7 @@ controller.history=(function()
         if h.settingsSignature==signature then return end
         h.settingsSignature=signature
         data.CurrentSettings=safe({Session=sessionId,Run=runId,ObservedAt=os.time(),Leads=settings,NativeContext=context,
-            Source='QUALIFIED_SHARED_NATIVE_SETTINGS',SafetyReads=controller.safety.enabled,ReactiveWindows=controller.reactivity.enabled,RiskMode=riskPolicy.mode,JumpDelaySeconds=controller.jumpTiming.delay,CoverageWindows=controller.coverageWindows.enabled,Profile=controller.league.mode,NativeJump=controller.nativeJump.enabled,OpenComfort=controller.passPlan.openComfort,ReceiverFilter=controller.receiverFilter.mode,AdaptiveAngle=controller.angle.enabled,MagTrial={Enabled=controller.mag.enabled,ExtraY=controller.mag.extraY,Calibration='MISSING'},PassPlan=controller.passPlan.mode,DeepYards=controller.passPlan.deepYards,WideOpenJump=controller.passPlan.preferJump,BulletControl=touch.lastControl,BulletMethod=touch.method,BulletMethodReason=touch.methodReason,CloseBullet={Enabled=touch.enabled,MinPower=touch.min,ComfortSeconds=touch.comfort,WindowSeconds=touch.quick}},0,{n=0})
+            Source='PELICAN_OWNED_SETTINGS',SafetyReads=controller.safety.enabled,ReactiveWindows=controller.reactivity.enabled,RiskMode=riskPolicy.mode,JumpDelaySeconds=controller.jumpTiming.delay,CoverageWindows=controller.coverageWindows.enabled,Profile=controller.league.mode,NativeJump=controller.nativeJump.enabled,OpenComfort=controller.passPlan.openComfort,ReceiverFilter=controller.receiverFilter.mode,AdaptiveAngle=controller.angle.enabled,MagTrial={Enabled=controller.mag.enabled,ExtraY=controller.mag.extraY,Calibration='MISSING'},PassPlan=controller.passPlan.mode,DeepYards=controller.passPlan.deepYards,WideOpenJump=controller.passPlan.preferJump,BulletControl=touch.lastControl,BulletMethod=touch.method,BulletMethodReason=touch.methodReason,CloseBullet={Enabled=touch.enabled,MinPower=touch.min,ComfortSeconds=touch.comfort,WindowSeconds=touch.quick}},0,{n=0})
         data.Revision=data.Revision+1;h.dirty=true
     end
     function h.Records() return data and data.Records or {} end
@@ -781,7 +1204,7 @@ controller.history=(function()
         h.Append('blocked',{Epoch=possession.epoch,Reason=reason,Mode=shot.mode,Variant=shot.variant,
             EvidenceStage=stage,TrajectoryAge=shot.at and math.max(0,os.clock()-shot.at),
             SolverFailure=evidence and evidence.failure,ModeTrials=trials,
-            ModeTrialsScope='LAST_NATIVE_RETURNS_AND_LAST_PLANNING_FAILURES; NOT_CURRENT_COVERAGE',
+            ModeTrialsScope='LAST_ENGINE_RETURNS_AND_LAST_PLANNING_FAILURES; NOT_CURRENT_COVERAGE',
             BulletControlScope='LAST_GLOBAL_CONTROL_TRACE; NOT_RECEIVER_PROOF',
             Power=shot.power,RequestedPower=shot.requestedPower,PowerMethod=shot.powerMethod,Time=shot.time,
             MinimumFlight=shot.minimumFlight,PowerPolicyReason=shot.powerReason,BulletControl=touch.lastControl,
@@ -1594,7 +2017,7 @@ function controller.passPlan.assess(shot,receiver)
         or p.mode=='SHORT' and (not shot.deepTarget or shot.wideOpen)) or false
     shot.planReason=shot.planAllowed and 'PASS_PLAN_ALLOWED' or (p.mode=='DEEP' and 'DEEP_OR_COMEBACK_ONLY' or 'SHORT_DEEP_NOT_WIDE_OPEN')
     shot.jumpPreferred=p.preferJump and shot.mode=='Jump' and shot.wideOpen or false
-    if p.openComfort and shot.mode=='Jump' and not shot.nativeCoverageJump then shot.planAllowed=false;shot.planReason='NATIVE_JUMP_DISABLED_FOR_OPEN_COMFORT' end
+    if p.openComfort and shot.mode=='Jump' and not shot.nativeCoverageJump then shot.planAllowed=false;shot.planReason='ENGINE_JUMP_DISABLED_FOR_OPEN_COMFORT' end
     if p.preferJump and shot.mode=='Jump' and not shot.nativeCoverageJump and not shot.wideOpen then shot.planAllowed=false;shot.planReason='JUMP_NOT_WIDE_OPEN_BEFORE_DEFENSE' end
     if shot.screen then
         shot.planAllowed=verified and controller.league.mode=='LEAGUE' and shot.mode=='Bullet' and shot.catchDepthYards<=0
@@ -1625,8 +2048,8 @@ function touch.fullAllowed(shot)
     local power=shot.power or shot.velocity and shot.velocity.Magnitude
     local minimum=power and power>=94.5 and touch.comfort or shot.variant=='SoftBullet' and touch.comfort*.95 or touch.quick
     shot.minimumFlight=minimum
-    if not finite(shot.time) or shot.time<minimum then shot.powerReason='NATIVE_FLIGHT_TOO_FAST';return false end
-    if power and power<94.5 then shot.powerReason='NATIVE_FLIGHT_COMFORT_CHECKED';return true end
+    if not finite(shot.time) or shot.time<minimum then shot.powerReason='ENGINE_FLIGHT_TOO_FAST';return false end
+    if power and power<94.5 then shot.powerReason='ENGINE_FLIGHT_COMFORT_CHECKED';return true end
     -- Distance/actual flight policy; a changed mode label cannot bypass it.
     local yards=shot.passYards or shot.arrival and shot.origin and flat(shot.arrival-shot.origin).Magnitude/3
     local allowed=not touch.full or yards~=nil and yards>=touch.full
@@ -1688,20 +2111,21 @@ function controller.GetReport()
         'SCREEN_STATUS|'..tostring(controller.league.screenStatus or 'OFF'),'SCREEN_TARGET|'..(controller.league.screen and controller.league.screen.player.Name or 'NONE'),
         'SCREEN_POLICY|EXPLICIT_CURRENT_POSSESSION; STATIONARY_SELECTED_TEAMMATE_ONLY; BULLET_ONLY; ARRIVAL_BEHIND_VERIFIED_LOS; STRICT_COVERAGE',
         'SCREEN_MAX_BEHIND_LOS_YARDS|'..controller.league.screenDepth,
-        'NATIVE_COVERAGE_JUMP|'..tostring(controller.nativeJump.enabled),'NATIVE_JUMP_POLICY|OWN_JUMP_LEAD_AND_NATIVE_CONTROLS; FRESH_CHEST_THREAT_REQUIRED; SAFE_ORDINARY_BULLET_VETO; CATCH_WINDOW_UNCALIBRATED',
-        'LEAGUE_COVERAGE_POLICY|WHOLE_NATIVE_PATH_AND_ARRIVAL; DEFENDER_PING_BUDGET; GEOMETRIC_LAYERS_NOT_ASSIGNED_ROLES; FIT_WINDOW_REQUIRES_FRESH_BULLET_AND_DIME',
+        'ENGINE_COVERAGE_JUMP|'..tostring(controller.nativeJump.enabled),'ENGINE_JUMP_POLICY|OWN_JUMP_LEAD_AND_ENGINE_CONTROLS; FRESH_CHEST_THREAT_REQUIRED; SAFE_ORDINARY_BULLET_VETO; CATCH_WINDOW_UNCALIBRATED',
+        'LEAGUE_COVERAGE_POLICY|WHOLE_ENGINE_PATH_AND_ARRIVAL; DEFENDER_PING_BUDGET; GEOMETRIC_LAYERS_NOT_ASSIGNED_ROLES; FIT_WINDOW_REQUIRES_FRESH_BULLET_AND_DIME',
         'SHARED_COVERAGE_WINDOWS|'..tostring(controller.coverageWindows.enabled),'SHARED_COVERAGE_SCOPE|CASUAL_AND_LEAGUE; ORIGINAL_CASUAL_UI_AND_RECEIVER_FILTERS_RETAINED',
-        'OPEN_COMFORT|'..tostring(controller.passPlan.openComfort),'OPEN_COMFORT_POLICY|SAFE_ORDINARY_BULLET_FIRST; NATIVE_JUMP_NOT_PLANNED; CUSTOM_JB_REQUIRES_FRESH_CHEST_THREAT',
+        'OPEN_COMFORT|'..tostring(controller.passPlan.openComfort),'OPEN_COMFORT_POLICY|SAFE_ORDINARY_BULLET_FIRST; ENGINE_JUMP_NOT_PLANNED; CUSTOM_JB_REQUIRES_FRESH_CHEST_THREAT',
         'PASS_PLAN_DEEP_YARDS|'..controller.passPlan.deepYards,'WIDE_OPEN_JUMP|'..tostring(controller.passPlan.preferJump),'CLEANUP_CONFIRMED|'..tostring(cleanupComplete),
         'STOP_REASON|'..stopReason,'FATAL_ERROR|'..fatalError,'ERROR_POLICY|STOP_AND_PRESERVE_NO_RETRY',
-        'PROFILE|'..(profile and 'SHARED_LOCK_NATIVE_SOLVER_LIVE_INPUT' or 'NONE'),
+        'PROVIDER|PELICAN_INDEPENDENT','YUNA_DEPENDENCY|NONE',controller.Engine.GetReport(),
+        'PROFILE|'..(profile and 'PELICAN_OWN_SOLVER_REPLICATED_STATE' or 'NONE'),
         'LOCK_ONLY|'..tostring(choice~=nil and choice.manualOnly==true),
         'TARGET|'..(choice and choice.player.Name or 'NONE'),'MODE|'..(choice and choice.shot.mode or 'NONE'),
         'TARGET_DISPLAY_NAME|'..(choice and clean(choice.player.DisplayName) or 'NONE'),
         'TARGET_USER_ID|'..(choice and tostring(choice.player.UserId) or 'NONE'),
-        'TARGET_IDENTITY_POLICY|TARGET_IS_USERNAME; DISPLAY_NAME_MAY_DIFFER; NATIVE_PREVIEW_IS_NOT_A_RELEASE_RECEIPT',
+        'TARGET_IDENTITY_POLICY|TARGET_IS_USERNAME; DISPLAY_NAME_MAY_DIFFER; ENGINE_PREVIEW_IS_NOT_A_RELEASE_RECEIPT',
         'ATTEMPTS|'..attempts,'REQUEST_SENT|'..sent,'AMBIGUOUS_REQUESTS|'..ambiguous,
-        'NATIVE_SOLVER_CALLS|'..nativeCalls,'EXTERNAL_LOCK_EDITS|'..relinquishments,'MAX_TICK_SECONDS|'..string.format('%.6f',maxTick),
+        'ENGINE_SOLVER_CALLS|'..nativeCalls,'EXTERNAL_LOCK_EDITS|'..relinquishments,'MAX_TICK_SECONDS|'..string.format('%.6f',maxTick),
         'COPY_RESULT|'..copyResult,'FILE_RESULT|'..fileResult,
         'COMEBACK_CHAT|'..tostring(controller.comeback.enabled),'COMEBACK_STATUS|'..controller.comeback.status,
         'COMEBACK_ATTEMPTS|'..controller.comeback.attempts,'COMEBACK_OUTCOME|'..controller.comeback.outcome,
@@ -1728,15 +2152,15 @@ function controller.GetReport()
         'FIELD_WAIT_POLICY|READY_QB_POSSESSION_ONLY; NO_PREGAME_STARTUP_COUNTDOWN',
         'FIELD_WAIT_ARMED|'..tostring(fieldWaitSince~=nil),
         'FIELD_WAIT_ACTIVE_SECONDS|'..string.format('%.2f',fieldWaitSeconds),
-        'NATIVE_MODE_OWNERSHIP|PROTECTED_SOLVE_ONLY; YUNA_AUTO_RESTORED_BETWEEN_CALLS',
-        'RELEASE_VERSION|ff3-v26.22','MODE_SCOPE_ACTIVE|'..tostring(modeTransaction~=nil),
+        'ENGINE_MODE_OWNERSHIP|PROTECTED_SOLVE_ONLY; YUNA_AUTO_RESTORED_BETWEEN_CALLS',
+        'RELEASE_VERSION|ff3-v27-independent','MODE_SCOPE_ACTIVE|'..tostring(modeTransaction~=nil),
         'MAG_TRIAL|'..tostring(controller.mag.enabled),'MAG_EXTRA_Y|'..tostring(controller.mag.extraY),
         'MAG_STATUS|'..controller.mag.status,
         'ADAPTIVE_ANGLE|'..tostring(controller.angle.enabled),'ADAPTIVE_ANGLE_STATUS|'..controller.angle.status,
         'ADAPTIVE_ANGLE_ESTIMATES|'..controller.angle.requests,
-        'ANGLE_POLICY|COVERAGE_DERIVED_NATIVE_DIME_JUMP; FOUR_BOUNDED_ESTIMATES; NO_EXTRA_NATIVE_SOLVES; FIT_BULLET_LOW_BRANCH_UNCHANGED; NATIVE_OUTPUT_AND_SAFETY_RECHECK_REQUIRED',
+        'ANGLE_POLICY|COVERAGE_DERIVED_ENGINE_DIME_JUMP; FOUR_BOUNDED_ESTIMATES; NO_EXTRA_ENGINE_SOLVES; FIT_BULLET_LOW_BRANCH_UNCHANGED; ENGINE_OUTPUT_AND_SAFETY_RECHECK_REQUIRED',
         'MAG_POLICY|OPT_IN_RAISED_DIME; VERIFIED_FRIEND_OR_MANUAL_TRUST; BLOCK_OVERRIDES_TRUST; STRICT_COVERAGE; ORDINARY_SAFE_THROWS_PREFERRED; ANGLE_REQUIRED_HEIGHT_UNCALIBRATED',
-        'JUMP_BULLET|'..tostring(controller.jumpBullet.enabled),'JUMP_BULLET_POLICY|OPT_IN_TRIAL; NATIVE_LOW_ARC_95; BULLET_X_FIT_Y; UNCONDITIONAL_JUMP_BRANCH_LIFT; CATCH_WINDOW_UNCALIBRATED',
+        'JUMP_BULLET|'..tostring(controller.jumpBullet.enabled),'JUMP_BULLET_POLICY|OPT_IN_TRIAL; ENGINE_LOW_ARC_95; BULLET_X_FIT_Y; UNCONDITIONAL_JUMP_BRANCH_LIFT; CATCH_WINDOW_UNCALIBRATED',
         'BULLET_RISK_POLICY|SAFE_MOD_STRICT; TRUST_ORDINARY_TRAILING_CORNER_BURN_EXCEPTION; CUSTOM_JUMP_STRICT',
         'TRUST_BURN_POLICY|ORDINARY_BULLET_DIME; CURRENT_AND_PROJECTED_GAP_4; NO_OVER_TOP; EARLY_PATH_CLEAR; FINAL_CONTEST_ALLOWED',
         'TRUST_BURN_CONTEST_FRACTION|'..riskPolicy.burn.contestFraction,'TRUST_BURN_MAX_CONTEST_SECONDS|'..riskPolicy.burn.contestSeconds,
@@ -1744,19 +2168,19 @@ function controller.GetReport()
         'OPPORTUNITY_POLICY|MOD_TRUST_ROUTE_INDEPENDENT; FRESH_CACHED_RECEIVERS_REGRADED; SHORTER_READY_COMPLETIONS_PREFERRED; CANCEL_PENDING_NOT_RECEIVER',
         'REACTIVE_WINDOWS|'..tostring(controller.reactivity.enabled),'REACTIVE_CACHED_PASSES|'..controller.reactivity.cachedPasses,
         'MOTION_WATCH_CHECKS|'..controller.reactivity.checks,'MOTION_WATCH_WAKES|'..controller.reactivity.wakes,'MOVEMENT_HINTS|'..controller.reactivity.motionHints,
-        'MOTION_HINT_POLICY|OPTIONAL_MOVE_DIRECTION_REGRADES_ONLY; REMOTE_INPUT_NOT_VERIFIED; NATIVE_VELOCITY_PREDICTION',
+        'MOTION_HINT_POLICY|OPTIONAL_MOVE_DIRECTION_REGRADES_ONLY; REMOTE_INPUT_NOT_VERIFIED; ENGINE_VELOCITY_PREDICTION',
         'COVERAGE_GRADES|'..controller.coverageMath.grades,'DEFENDER_VERTICAL_BANDS|'..controller.coverageMath.verticalBands,
         'SHARED_OPTIMIZATIONS|CASUAL_AND_LEAGUE; ONE_VERTICAL_BAND_PER_DB_GRADE; REUSE_SAFETY_RESULT; CACHE_ONLY_REACTIVE_PLANNING',
         'CANCELLATION_SCOPE|PENDING_PREDICTION_ONLY; FRESH_REPLAN_SAME_RECEIVER_ALLOWED',
         'FIT_POLICY|TIMING_RESCUE_OR_ENABLED_POLICY_GRADED_LAYER_WINDOW; NO_SAFE_NON_FIT; ARRIVES_BEFORE_MODELED_DB; FRESH_COUNTERFACTUALS_AT_RELEASE',
         'MOTION_POLICY|ONE_HISTORY_SAMPLE_PER_HEARTBEAT; LIVE_POSE_AND_VELOCITY_RECHECKED_AT_RELEASE',
-        'NATIVE_ENDPOINT_POLICY|HORIZONTAL_NUMERIC_TOLERANCE_MAX(0.05,RANGE*0.0001); ACTUAL_ARRIVAL_STILL_GRADED',
+        'ENGINE_ENDPOINT_POLICY|HORIZONTAL_NUMERIC_TOLERANCE_MAX(0.05,RANGE*0.0001); ACTUAL_ARRIVAL_STILL_GRADED',
         'DEFENDER_MODEL|SPEED_BOUNDED_PURSUIT; INHERITED_UNCALIBRATED_REACH',
-        'SAFE_OPEN_SECONDS|'..CFG.Settle,'MODEL_MAX_FLIGHT_SECONDS|NATIVE_TRAJECTORY_ABOVE_FIELD','MODEL_MAX_RANGE_STUDS|NATIVE_SOLVER_AND_FIELD_BOUNDS',
+        'SAFE_OPEN_SECONDS|'..CFG.Settle,'MODEL_MAX_FLIGHT_SECONDS|ENGINE_TRAJECTORY_ABOVE_FIELD','MODEL_MAX_RANGE_STUDS|ENGINE_SOLVER_AND_FIELD_BOUNDS',
         'RISK_POLICY|SAFE=STRICT; MOD=COMFORTABLE_NON_BULLET_BURN_RACE; TRUST=TIGHTER_RACE_OR_TRAILING_CORNER_BURN; EARLY_DIRECT_PATH_AND_PREVENT_BLOCKED',
         'RISK_LIMITS|margin='..selectedRisk.margin..' lane='..selectedRisk.lane..' race='..tostring(selectedRisk.race)..' lateral='..tostring(selectedRisk.lateral)..' turn='..tostring(selectedRisk.turn),
-        'MAX_HEARTBEAT_SECONDS|'..string.format('%.6f',maxHeartbeat),'MAX_NATIVE_CALLS_FRAME|'..maxFrameCalls,
-        'CLOSE_BULLET_POLICY|ADAPTIVE_GENTLE_AND_WINDOW_NATIVE_LOW_ARC; LOWEST_STRICT_SAFE_POWER; NO_YELLOW_DEPENDENCY',
+        'MAX_HEARTBEAT_SECONDS|'..string.format('%.6f',maxHeartbeat),'MAX_ENGINE_CALLS_FRAME|'..maxFrameCalls,
+        'CLOSE_BULLET_POLICY|ADAPTIVE_GENTLE_AND_WINDOW_ENGINE_LOW_ARC; LOWEST_STRICT_SAFE_POWER; NO_YELLOW_DEPENDENCY',
         'BULLET_POWER_METHOD|'..touch.method,'BULLET_POWER_METHOD_REASON|'..touch.methodReason,'BULLET_POWER_CONTROL_FAILURE|'..(touch.methodReceipt or 'NONE'),
         'BULLET_REQUEST_MIN|'..touch.min,'BULLET_COMFORT_SECONDS|'..touch.comfort,'BULLET_WINDOW_SECONDS|'..touch.quick,
         'FULL_POWER_MIN_YARDS|'..(touch.full or 'ACTUAL_FLIGHT_ONLY'),'FULL_POWER_MIN_FLIGHT_SECONDS|'..touch.comfort,
@@ -1768,7 +2192,7 @@ function controller.GetReport()
         'LAST_JUMP_RELEASE_DELAY_SECONDS|'..tostring(controller.jumpTiming.lastReleaseDelay),
         'DEEP_POLICY|FLIGHT_EXCEEDS_CURRENT_NORMAL_JUMP_AIRTIME; NO_YARD_CUTOFF',
         'BURN_CUT_CANCEL_DEGREES|45',
-        'GUIDE_MODEL|ADVISORY_NATIVE_CONTINUATION; MAX_SIX_ESTIMATES_ONE_MS_BUDGET; PARALLEL_LEFT_RIGHT_BACK; NO_AUTO_MOVEMENT; NEVER_RELEASE_AUTHORITY',
+        'GUIDE_MODEL|ADVISORY_ENGINE_CONTINUATION; MAX_SIX_ESTIMATES_ONE_MS_BUDGET; PARALLEL_LEFT_RIGHT_BACK; NO_AUTO_MOVEMENT; NEVER_RELEASE_AUTHORITY',
         'GUIDE_RENDER|PLAYERGUI_SEGMENTS_PROJECTED_TO_VERIFIED_GROUND; NO_WORKSPACE_OBJECTS; MAX_30_HZ; NO_DEPTH_OCCLUSION',
         'GUIDE_STATUS|'..controller.groundGuide.status,'GUIDE_DRAWS|'..controller.groundGuide.draws,
         'AUTO_JUMP_STATUS|'..assistance.jumpStatus,'AUTO_JUMP_METHOD|'..assistance.jumpMethod,
@@ -1776,7 +2200,7 @@ function controller.GetReport()
         'GUIDE_TARGET|'..(assistance.guide and assistance.guide.player.Name or 'NONE'),
         'GUIDE_OPEN_IN_SECONDS|'..(assistance.guide and string.format('%.2f',assistance.guide.lead) or 'NONE'),
         'GUIDE_FORECAST_CHECKS|'..assistance.guideChecks,'GUIDE_MAX_SECONDS|'..string.format('%.6f',assistance.maxGuideSeconds),
-        'RELEASE_TIMING|'..(controller.jumpTiming.delay>0 and 'GROUND_IMMEDIATE; OBSERVED_JUMP_SHORT_OFFSET; FRESH_NATIVE_FINAL_CHECKS' or 'SHORT_IMMEDIATE; DEEP_JUMP_THEN_IMMEDIATE')..'; VISUAL_ANIMATION_AFTER_REQUEST; GUIDE_NEVER_GATES_RELEASE',
+        'RELEASE_TIMING|'..(controller.jumpTiming.delay>0 and 'GROUND_IMMEDIATE; OBSERVED_JUMP_SHORT_OFFSET; FRESH_ENGINE_FINAL_CHECKS' or 'SHORT_IMMEDIATE; DEEP_JUMP_THEN_IMMEDIATE')..'; VISUAL_ANIMATION_AFTER_REQUEST; GUIDE_NEVER_GATES_RELEASE',
         'RELEASE_PREPARED|'..tostring(sequence~=nil),'RELEASE_PREPARE_OUTCOME|'..lastSequenceOutcome,'THROW_ANIMATION_STATUS|'..animationStatus,'THROW_ANIMATION_SOURCE|'..animationSource,
         'THROW_ANIMATION_PLAYING|'..tostring(ownedAnimation~=nil and ownedAnimation.track.IsPlaying==true),
         'THROW_ANIMATION_ASSET|'..(ownedAnimation and clean(ownedAnimation.asset) or 'NONE'),
@@ -1787,9 +2211,9 @@ function controller.GetReport()
         'TARGET_DEPTH_YARDS|'..(choice and lines.los and string.format('%.2f',downfield(choice.sample.p)/3) or 'NONE'),
         'OPEN_HOLD_SECONDS|'..(choice and choice.openSince and string.format('%.2f',os.clock()-choice.openSince) or 'NONE'),
         'RECEIVER_READINESS|'..'CURRENT_POSITION_BEYOND_LOS'..'; OBSERVED_RECENT_CONTINUOUS_MOVEMENT',
-        'RUNTIME_VALIDATION|UNVERIFIED_IN_ROBLOX','JUMP_CATCH_CALIBRATION|MISSING; OPT_IN_NATIVE_FIT_HEIGHT_TRIAL_ONLY',
+        'RUNTIME_VALIDATION|UNVERIFIED_IN_ROBLOX','JUMP_CATCH_CALIBRATION|MISSING; OPT_IN_ENGINE_FIT_HEIGHT_TRIAL_ONLY',
         'THROW_AWAY|MANUAL_ONLY; SOURCE_MODEL_95_GRAVITY_28; GROUNDING_RULE_UNVERIFIED',
-        'RELEASE|SOURCE_NATIVE_SOLVER_OUTPUT; ONE_REQUEST_PER_POSSESSION; NO_AUTOMATIC_RETRY'}
+        'RELEASE|SOURCE_ENGINE_SOLVER_OUTPUT; ONE_REQUEST_PER_POSSESSION; NO_AUTOMATIC_RETRY'}
     rows[#rows+1]=controller.history.Report()
     if controller.receiverEvidence then rows[#rows+1]=controller.receiverEvidence.Report() end
     for _,name in ipairs(observedLineNames) do
@@ -1798,7 +2222,7 @@ function controller.GetReport()
             ..' retained='..tostring(o~=nil and lines.parts[o]==true)
     end
     if profile then
-        rows[#rows+1]='NATIVE_CURRENT_SETTINGS|autoType='..tostring(profile.q.AutoThrowType.Enabled)
+        rows[#rows+1]='ENGINE_CURRENT_SETTINGS|autoType='..tostring(profile.q.AutoThrowType.Enabled)
             ..' selectedType='..clean(profile.q.SelectedType)..' angle='..clean(profile.q.Angle)
             ..' manual='..clean(profile.q.ManualType)..' power='..clean(profile.q.Power)
             ..' locked='..tostring(profile.q.Locked)..' lockedName='..clean(profile.q.LockedOntoName)
@@ -1814,11 +2238,11 @@ function controller.GetReport()
         for _,actor in ipairs(decision.actors) do rows[#rows+1]='THROW_ACTOR|'..i..' '..actor end
     end
     for mode,receipt in pairs(arrivalRejects) do
-        rows[#rows+1]=string.format('NATIVE_ARRIVAL_REJECT|%s %s t=%.3f arrival=%.3f,%.3f,%.3f aim=%.3f,%.3f,%.3f',mode,receipt.target,receipt.time,receipt.arrival.X,receipt.arrival.Y,receipt.arrival.Z,receipt.aim.X,receipt.aim.Y,receipt.aim.Z)
-        rows[#rows+1]=string.format('NATIVE_ARRIVAL_REJECT_DETAIL|%s error=%.6f tolerance=%.6f epoch=%d; LAST_REJECTION_NOT_CURRENT_VERDICT',mode,receipt.error,receipt.tolerance,receipt.epoch)
+        rows[#rows+1]=string.format('ENGINE_ARRIVAL_REJECT|%s %s t=%.3f arrival=%.3f,%.3f,%.3f aim=%.3f,%.3f,%.3f',mode,receipt.target,receipt.time,receipt.arrival.X,receipt.arrival.Y,receipt.arrival.Z,receipt.aim.X,receipt.aim.Y,receipt.aim.Z)
+        rows[#rows+1]=string.format('ENGINE_ARRIVAL_REJECT_DETAIL|%s error=%.6f tolerance=%.6f epoch=%d; LAST_REJECTION_NOT_CURRENT_VERDICT',mode,receipt.error,receipt.tolerance,receipt.epoch)
     end
     for mode,receipt in pairs(arrivalResiduals) do
-        rows[#rows+1]=string.format('NATIVE_SMALL_RESIDUAL_ACCEPTED|%s error=%.6f tolerance=%.6f epoch=%d; ARITHMETIC_ONLY_NOT_CATCH_PROOF',mode,receipt.error,receipt.tolerance,receipt.epoch)
+        rows[#rows+1]=string.format('ENGINE_SMALL_RESIDUAL_ACCEPTED|%s error=%.6f tolerance=%.6f epoch=%d; ARITHMETIC_ONLY_NOT_CATCH_PROOF',mode,receipt.error,receipt.tolerance,receipt.epoch)
     end
     for i,receipt in ipairs(blockedDecisions) do rows[#rows+1]='BLOCKED_DECISION|'..i..' '..receipt end
     for _,candidate in ipairs(candidateEvidence) do rows[#rows+1]='CURRENT_COMPARISON|'..candidate end
@@ -1867,9 +2291,14 @@ function controller.Stop(reason)
     connections=remaining; log('STOP',reason or 'USER_END'); gate='STOPPED'
     if gui then local ok=pcall(function() gui:Destroy() end); if ok then gui=nil;assistance.guideUI=nil;assistance.guideSegments=nil end end
     if controller.receiverEvidence then controller.receiverEvidence.Stop(stopReason) end
+    if manualConnection then
+        local ok=pcall(function() manualConnection:Disconnect() end)
+        if ok then manualConnection,manualTool=nil,nil end
+    end
     local friendsClean=controller.receiverFilter.stop()
     local historyClean=controller.history.Stop(stopReason,fatalError~='NONE')
-    cleanupComplete=historyClean and friendsClean and #remaining==0 and gui==nil and lease==nil and modeTransaction==nil and sequence==nil and ownedAnimation==nil and assistance.jumpPlan==nil and controller.jumpTiming.track==nil and controller.jumpTiming.last==nil and controller.reactivity.watch==nil and assistance.guide==nil and controller.comeback.worker==nil
+    local engineClean=controller.Engine.Stop()
+    cleanupComplete=manualConnection==nil and engineClean and historyClean and friendsClean and #remaining==0 and gui==nil and lease==nil and modeTransaction==nil and sequence==nil and ownedAnimation==nil and assistance.jumpPlan==nil and controller.jumpTiming.track==nil and controller.jumpTiming.last==nil and controller.reactivity.watch==nil and assistance.guide==nil and controller.comeback.worker==nil
     preserve(true)
     if cleanupComplete and env[KEY]==controller then env[KEY]=nil end
     -- The loader's init pcall cannot see a later heartbeat failure. Notify it
@@ -1970,7 +2399,7 @@ function controller.SetAdaptiveAngle(value)
 end
 function controller.SetNativeJump(value)
     if stopped or type(value)~='boolean' or not controller.nativeJump.supported then return false end
-    releaseChoice();controller.nativeJump.enabled=value;env.PELICAN_FF3_NATIVE_JUMP=value
+    releaseChoice();controller.nativeJump.enabled=value;env.PELICAN_FF3_ENGINE_JUMP=value
     if controller.mag.RefreshModes then controller.mag.RefreshModes() end
     if controller.nativeJump.button then controller.nativeJump.button.Text=value and 'JUMP ON' or 'JUMP OFF' end
     return true
@@ -1981,148 +2410,18 @@ env[KEY]=controller
 controller.history.Start()
 if stopped or context.IsCancelled and context.IsCancelled() then controller.Stop('CANCELLED');return controller end
 
--- Bounded read-only discovery. A final solver must be shared by a live preview
--- connection and the source-shaped input release, and capture the same settings
--- table as the native selector. No fixed upvalue indexes or callable guesses.
-local getUV=getupvalues or (debug and debug.getupvalues)
-local getK=getconstants or (debug and debug.getconstants)
-local function constants(fn)
-    local ok,values=pcall(getK,fn); local result={}
-    if ok and type(values)=='table' then for _,v in pairs(values) do if type(v)=='string' or type(v)=='number' then result[v]=true end end end
-    return result
-end
-local function has(c,...)
-    for i=1,select('#',...) do if not c[select(i,...)] then return false end end
-    return true
-end
-local function values(fn)
-    local ok,v=pcall(getUV,fn); return ok and type(v)=='table' and v or {}
-end
+-- Standalone provider: only Pelican-owned settings and replicated game values.
 local modes={Bullet=true,Fit=true,Jump=true,Dive=true,Dime=true}
-local function settings(t)
-    return type(t)=='table' and getmetatable(t)==nil and type(rawget(t,'Enabled'))=='boolean'
-        and type(rawget(t,'MouseAimbot'))=='table' and type(rawget(t,'AutoThrowType'))=='table'
-        and modes[rawget(t,'SelectedType')]==true and finite(rawget(t,'Angle'))
-        and (rawget(t,'ManualType')=='Angle' or rawget(t,'ManualType')=='Power')
-end
 local function leadTable(t)
-    if type(t)~='table' or getmetatable(t)~=nil then return false end
-    for _,name in ipairs({'Bullet','Fit','Dime','Jump','Dive'}) do
-        local v=rawget(t,name)
-        if typeof(v)~='Vector2' or not finite(v.X) or not finite(v.Y) then return false end
-    end
+    if type(t)~='table' then return false end
+    for mode in pairs(modes) do local v=t[mode];if not v or not finite(v.X) or not finite(v.Y) then return false end end
     return true
-end
-local function hud(t)
-    if type(t)~='table' or getmetatable(t)~=nil then return false end
-    for _,key in ipairs({'Player','Time','Angle','Type'}) do
-        local card=rawget(t,key)
-        if type(card)~='table' or not instance(rawget(card,'CardText'),'TextLabel') then return false end
-    end
-    return true
-end
-local function state(t)
-    local statusValue,throwableValue
-    if typeof(t)=='Instance' then
-        statusValue,throwableValue=t:FindFirstChild('Status'),t:FindFirstChild('Throwable')
-    elseif type(t)=='table' and getmetatable(t)==nil then
-        statusValue,throwableValue=rawget(t,'Status'),rawget(t,'Throwable')
-    end
-    if instance(statusValue,'StringValue') and instance(throwableValue,'BoolValue') then
-        return {Status=statusValue,Throwable=throwableValue}
-    end
-end
-local function tables(uv)
-    local result,seen={},{}
-    local function add(t,depth)
-        if seen[t] or #result>=80 then return end
-        if typeof(t)=='Instance' then seen[t]=true; result[#result+1]=t; return end
-        if type(t)~='table' or getmetatable(t)~=nil then return end
-        seen[t]=true; result[#result+1]=t
-        if depth>0 then
-            local n=0
-            for _,v in pairs(t) do n=n+1; if n>40 then break end; add(v,depth-1) end
-        end
-    end
-    for _,v in pairs(uv) do add(v,2) end
-    return result
-end
-local function graph(root)
-    local list,seen={{fn=root,depth=0}},{}
-    local at=1
-    while at<=#list and at<=64 do
-        local node=list[at]; at=at+1
-        seen[node.fn]=true; node.uv=values(node.fn); node.k=constants(node.fn)
-        if node.depth<3 then
-            for _,v in pairs(node.uv) do
-                if type(v)=='function' and not seen[v] and #list<64 then seen[v]=true; list[#list+1]={fn=v,depth=node.depth+1} end
-            end
-        end
-    end
-    return list
-end
-local function nativeLeads(fn)
-    local found
-    for _,node in ipairs(graph(fn)) do
-        for _,t in ipairs(tables(node.uv)) do
-            if leadTable(t) then if found and found~=t then return nil end; found=t end
-        end
-    end
-    return found
-end
-local function aliveConnection(c)
-    local ok,result=pcall(function() return c.Connected~=false and c.Enabled~=false end)
-    return ok and result
-end
-local function roots(signal,kind)
-    local ok,all=pcall(getconnections,signal); local out={}
-    if not ok or type(all)~='table' then return out end
-    local checked=0
-    for _,connection in pairs(all) do
-        checked=checked+1; if checked>160 then break end
-        local got,fn=pcall(function() return connection.Function end)
-        if got and type(fn)=='function' and aliveConnection(connection) then
-            local c=constants(fn)
-            local matches=kind=='preview' and has(c,'Angle','SelectedType','MouseAimbot','Enabled')
-                or kind=='release' and has(c,'Clicked','RemoteEvent','FireServer','TimePosition',70000000)
-            if matches then out[#out+1]={connection=connection,fn=fn,nodes=graph(fn)} end
-        end
-    end
-    return out
 end
 local function discover()
-    if type(getconnections)~='function' or type(getUV)~='function' or type(getK)~='function' then return nil,'EXECUTOR_REFLECTION_MISSING' end
-    local previews,releases=roots(Run.Heartbeat,'preview'),roots(Input.InputBegan,'release')
-    local matches={}; local seen={}; local missingLeads=false
-    for _,p in ipairs(previews) do
-        for _,n in ipairs(p.nodes) do
-            if has(n.k,'AutoThrowType','CardText','CardName','Player','Time','Type','Head') then
-                local q,h,selector
-                for _,t in ipairs(tables(n.uv)) do if settings(t) then if q and q~=t then q=false; break end; q=t end end
-                if q then
-                    for _,t in ipairs(tables(n.uv)) do if hud(t) then h=t end end
-                    for _,fn in pairs(n.uv) do
-                        if type(fn)=='function' and has(constants(fn),'LockedOnto','LockedOntoName','GetMouseLocation','GetPlayers') then
-                            for _,t in ipairs(tables(values(fn))) do if t==q then selector=fn end end
-                        end
-                    end
-                end
-                if q and h and selector then
-                    for _,r in ipairs(releases) do
-                        local same=false; for _,rn in ipairs(r.nodes) do if rn.fn==n.fn then same=true end end
-                        local leads=nativeLeads(n.fn)
-                        if same and not leads then missingLeads=true end
-                        local s; for _,t in ipairs(tables(values(r.fn))) do local found=state(t); if found then s=found end end
-                        if same and s and leads and not seen[n.fn] then
-                            seen[n.fn]=true; matches[#matches+1]={q=q,hud=h,selector=selector,solve=n.fn,state=s,preview=p.connection,release=r.connection,leads=leads}
-                        end
-                    end
-                end
-            end
-        end
-    end
-    if #matches~=1 then return nil,#matches==0 and (missingLeads and 'NATIVE_LEAD_TABLE_MISSING_OR_AMBIGUOUS' or 'WAIT_YUNA_SOURCE_PROFILE') or 'AMBIGUOUS_YUNA_INSTANCES' end
-    return matches[1]
+    local engine=controller.Engine
+    if not engine.IsAlive() then return nil,'ENGINE_STOPPED' end
+    if not engine.RefreshState() then return nil,engine.StateStatus end
+    return engine
 end
 local function equipped(model)
     local found
@@ -2159,35 +2458,6 @@ local function findThrowAsset(ball)
         add(observedThrow.track,true,'OBSERVED_CURRENT_CHARACTER_THROW')
         if found then return found,priority,source end
     end
-    -- Inspect captures, not callable guesses. Only the already-qualified native
-    -- release and actual equipped tool's Activated closures are considered.
-    local rootsToInspect={profile.release.Function}
-    if type(getconnections)=='function' then
-        local ok,connectionsForTool=pcall(getconnections,ball.tool.Activated)
-        if ok and type(connectionsForTool)=='table' then
-            local n=0
-            for _,connection in pairs(connectionsForTool) do
-                n=n+1; if n>16 then break end
-                local got,fn=pcall(function() return connection.Function end)
-                if got and type(fn)=='function' and aliveConnection(connection) then rootsToInspect[#rootsToInspect+1]=fn end
-            end
-        end
-    end
-    for _,fn in ipairs(rootsToInspect) do
-        if type(fn)=='function' then
-            for _,node in ipairs(graph(fn)) do
-                for _,value in pairs(node.uv) do add(value,false,'QUALIFIED_RELEASE_OR_TOOL_CAPTURE') end
-                for _,t in ipairs(tables(node.uv)) do
-                    add(t,false,'QUALIFIED_RELEASE_OR_TOOL_CAPTURE')
-                    if type(t)=='table' and getmetatable(t)==nil then
-                        add(rawget(t,'Throw'),true,'QUALIFIED_THROW_TABLE_ENTRY')
-                    end
-                end
-            end
-        end
-    end
-    if ambiguous then return nil,nil,'AMBIGUOUS_CAPTURED_THROW_ASSETS' end
-    if found then return found,priority,source end
     -- Bounded local asset search. No world scan and no remote/function invocation.
     local rootsToScan={ball.model}
     local replicated=game:GetService('ReplicatedStorage')
@@ -2205,7 +2475,7 @@ local function findThrowAsset(ball)
     end
     if #stack>0 then return nil,nil,'LOCAL_ANIMATION_SEARCH_LIMIT' end
     if ambiguous then return nil,nil,'AMBIGUOUS_LOCAL_THROW_ASSETS' end
-    return found,priority,source or 'NATIVE_THROW_ASSET_NOT_FOUND'
+    return found,priority,source or 'ENGINE_THROW_ASSET_NOT_FOUND'
 end
 disposeAnimation=function()
     if not ownedAnimation then return true end
@@ -2235,7 +2505,7 @@ function visual.prepare(ball,now)
         if not asset then
             -- Preserve the user-confirmed V17 release when no actual asset is
             -- exposed. Report the limitation explicitly instead of guessing one.
-            animationStatus=why or 'NATIVE_THROW_ASSET_NOT_FOUND'
+            animationStatus=why or 'ENGINE_THROW_ASSET_NOT_FOUND'
             log('ANIMATION_UNAVAILABLE',animationStatus); return nil
         end
         local animator=ball.hum:FindFirstChildOfClass('Animator')
@@ -2249,14 +2519,14 @@ function visual.prepare(ball,now)
     end
     local track=ownedAnimation.track
     if track.IsPlaying then track:Stop() end
-    animationStatus='OWN_NATIVE_THROW_PREPARED';animationSource=ownedAnimation.source
+    animationStatus='OWN_ENGINE_THROW_PREPARED';animationSource=ownedAnimation.source
     return {track=track,at=now}
 end
 function visual.play(prepared)
     if not prepared or not ownedAnimation or prepared.track~=ownedAnimation.track then return end
     local track=prepared.track
     track:Play()
-    animationStatus='OWN_NATIVE_THROW_STARTED'; animationSource=ownedAnimation.source
+    animationStatus='OWN_ENGINE_THROW_STARTED'; animationSource=ownedAnimation.source
 end
 function visual.start(ball,now)
     local prepared=visual.prepare(ball,now);visual.play(prepared);return prepared
@@ -2269,6 +2539,16 @@ local function observePossession(now)
     local model=body(me)
     local ball=model and equipped(model)
     local tool=ball and ball.tool
+    if manualTool~=tool then
+        if manualConnection then manualConnection:Disconnect();manualConnection=nil end
+        manualTool=tool
+        if tool then manualConnection=tool.Activated:Connect(function()
+            if stopped then return end
+            controller.manualInput.untilAt=os.clock()+.35
+            if possession.wasReady and possession.tool==tool then usedTools[tool]=possession.epoch end
+            releaseChoice()
+        end) end
+    end
     if nativeReady and tool then
         if not possession.wasReady or possession.tool~=tool or possession.model~=model then
             if controller.league.ClearScreen then controller.league.ClearScreen('POSSESSION_CHANGED') end
@@ -2291,12 +2571,11 @@ end
 local function ready(manual)
     if stopped or (context.IsCancelled and context.IsCancelled()) then return nil,'STOPPED' end
     if not manual and not auto then return nil,'AUTO_OFF' end
-    if not profile then return nil,'WAIT_YUNA_SOURCE_PROFILE' end
-    if manual and (not aliveConnection(profile.preview) or not aliveConnection(profile.release)) then return nil,'WAIT_YUNA_SOURCE_PROFILE' end
+    if not profile then return nil,'WAIT_REPLICATED_GAME_STATE' end
+    if (not profile.IsAlive() or not profile.StateCurrent()) then return nil,'WAIT_REPLICATED_GAME_STATE' end
     local q=profile.q
-    if not manual and not q.Enabled then return nil,'ENABLE_YUNA_QB_AIMBOT' end
-    if not manual and q.MouseAimbot.Enabled then return nil,'YUNA_MOUSE_AIM_ACTIVE' end
-    if not manual and q.AutoThrowType.Enabled~=true then return nil,'ENABLE_YUNA_AUTO_THROW_TYPE' end
+    if os.clock()<controller.manualInput.untilAt then return nil,'MANUAL_INPUT_PRIORITY' end
+    if not manual and q.AutoThrowType.Enabled~=true then return nil,'ENGINE_MODE_TRANSACTION_ACTIVE' end
     if profile.state.Status.Value~='InPlay' or profile.state.Throwable.Value~=true then return nil,'WAIT_THROWABLE_PLAY' end
     if not me.Team or me.Neutral then return nil,'WAIT_TEAM' end
     local model,root,head,hum=body(me)
@@ -2306,7 +2585,7 @@ local function ready(manual)
     -- Same native animation observation as readable fn26. Manual Yuna input
     -- owns a throw already in progress; AUTO must not submit a competing one.
     local observed,tracks=pcall(function() return hum:GetPlayingAnimationTracks() end)
-    if not observed or type(tracks)~='table' then return nil,'NATIVE_ANIMATION_OBSERVATION_FAILED' end
+    if not observed or type(tracks)~='table' then return nil,'ENGINE_ANIMATION_OBSERVATION_FAILED' end
     for _,track in ipairs(tracks) do
         if track.Name=='Throw' and track.IsPlaying and (not ownedAnimation or track~=ownedAnimation.track) then
             ball.nativeThrow=true; observedThrow={model=model,track=track}; break
@@ -2381,7 +2660,7 @@ function controller.ThrowAway()
         local unit=best.velocity.Unit
         attempts=attempts+1;pending.outcome='REQUESTING'
         log('THROW_AWAY',string.format('manual power=95 angle=%.2f modeledExitY=%.2f exitT=%.3f grounding=UNVERIFIED',math.deg(best.angle),best.height,best.time))
-        local ok,err=pcall(function() ball.remote:FireServer('Clicked',origin-unit*5+V(70000000,0,0),origin+unit*10000,power,1) end)
+        local ok,err=pcall(function() local packet,why=PelicanFF3.Packet({origin=origin,velocity=best.velocity,power=power},false);assert(packet,why);ball.remote:FireServer(table.unpack(packet,1,5)) end)
         controller.history.Shot({mode='MANUAL_HIGH_AWAY',power=power,origin=origin,velocity=best.velocity,time=best.time,arrival=best.point},nil,nil,ok and 'API_ACCEPTED_UNCONFIRMED' or 'AMBIGUOUS_NO_RETRY','MANUAL_AWAY')
         if ok then sent=sent+1;pending.outcome='API_ACCEPTED_UNCONFIRMED';setGate('THROW_AWAY_SENT_UNCONFIRMED')
         else ambiguous=ambiguous+1;pending.outcome='AMBIGUOUS_NO_RETRY';fatalError=clean(err);controller.Stop('REQUEST_AMBIGUOUS_NO_RETRY');return false end
@@ -2998,7 +3277,9 @@ end
 local lastNativeInputs
 local function refreshNativeInputs()
     local q=profile.q
-    local data={q.Angle,q.Power,q.ManualType,tostring(q.PreferHighArc),tostring(q.AutoCorrect)}
+    local data={profile.Version}
+    local fields={q.Angle,q.Power,q.ManualType,tostring(q.PreferHighArc),tostring(q.AutoCorrect)}
+    for _,v in ipairs(fields) do data[#data+1]=v end
     for _,mode in ipairs({'Bullet','Fit','Dime','Jump'}) do
         local lead=profile.leads[mode]
         if typeof(lead)~='Vector2' then return false end
@@ -3021,7 +3302,7 @@ local function refreshNativeInputs()
 end
 local function receivePossible(shot,s)
     local lead=profile.leads[shot.mode]
-    if typeof(lead)~='Vector2' or not finite(lead.X) or not finite(lead.Y) then return false,'NATIVE_LEAD_CHANGED' end
+    if typeof(lead)~='Vector2' or not finite(lead.X) or not finite(lead.Y) then return false,'ENGINE_LEAD_CHANGED' end
     local ping=me:GetNetworkPing()
     if not finite(ping) or ping<0 then return false,'NETWORK_PREDICTION_UNVERIFIED' end
     local speed=math.max(flat(s.v).Magnitude,s.observedSpeed or 0)
@@ -3032,7 +3313,7 @@ local function receivePossible(shot,s)
     local budget=speed*(shot.time+ping)+math.abs(lead.X)
     shot.networkPing=ping
     shot.receiverResidual=flat(shot.arrival-predict(s,shot.time+ping)).Magnitude
-    if distance>budget+math.max(.01,budget*.0001) then return false,'RECEIVER_CANNOT_REACH_NATIVE_ARRIVAL' end
+    if distance>budget+math.max(.01,budget*.0001) then return false,'RECEIVER_CANNOT_REACH_ENGINE_ARRIVAL' end
     return true
 end
 local function safetyAhead(s,defenders,time,shot)
@@ -3135,7 +3416,7 @@ function controller.fit.assess(shot,alternatives,requiredVariant)
             shot.fitAlternativeTime=chest.time;shot.fitAlternativeDB=chest.defenderETA;return true
         end
     end
-    if not late then shot.fitAllowed=false;shot.fitReason='NO_LATE_ALTERNATIVE_PROVEN';return false end
+    if not late then shot.fitAllowed=false;shot.fitReason='NO_LATE_ALTERENGINE_PROVEN';return false end
     shot.fitAlternativeVariant=late.variant or late.mode;shot.fitAlternativeTime=late.time
     shot.fitAlternativeDB=late.defenderETA;shot.fitReason='TIMING_RESCUE'
     return true
@@ -3260,10 +3541,10 @@ function controller.angle.Request(player,mode,lead)
     return control
 end
 local function solve(player,mode)
-    if mode=='Jump' and (controller.passPlan.openComfort or controller.safety.enabled) then return nil,'NATIVE_JUMP_DISABLED_FOR_OPEN_COMFORT' end
+    if mode=='Jump' and (controller.passPlan.openComfort or controller.safety.enabled) then return nil,'ENGINE_JUMP_DISABLED_FOR_OPEN_COMFORT' end
     local nativeJump=mode=='CoverageJump'
     local fastJump=nativeJump and controller.safety.enabled
-    if nativeJump and not controller.nativeJump.enabled then return nil,'NATIVE_JUMP_OFF' end
+    if nativeJump and not controller.nativeJump.enabled then return nil,'ENGINE_JUMP_OFF' end
     local screen=controller.league.ScreenEligible and controller.league.ScreenEligible(player,samples[player],os.clock()) or false
     if screen and mode~='SoftBullet' and mode~='QuickBullet' and mode~='Bullet' then return nil,'SCREEN_BULLET_ONLY' end
     local soft=mode=='SoftBullet' or mode=='QuickBullet'
@@ -3298,9 +3579,9 @@ local function solve(player,mode)
         nativeInput=touch.angle(player,requestedPower)
         if not nativeInput then touch.record(player,mode,requestedPower,nil,'ANGLE_ESTIMATE_UNREACHABLE');return nil,'CLOSE_BULLET_ANGLE_ESTIMATE_UNREACHABLE' end
     end
-    if frameCalls>=8 then return nil,'NATIVE_FRAME_BUDGET' end
-    if not lock(player) then return nil,'NATIVE_LOCK_BUSY' end
-    if not teammate(player) or profile.selector()~=player.Character then return nil,'NATIVE_TARGET_MISMATCH' end
+    if frameCalls>=8 then return nil,'ENGINE_FRAME_BUDGET' end
+    if not lock(player) then return nil,'ENGINE_LOCK_BUSY' end
+    if not teammate(player) or profile.selector()~=player.Character then return nil,'ENGINE_TARGET_MISMATCH' end
     local q=profile.q
     local qbModel,_,qbHead=body(me)
     local _,targetRoot=body(player)
@@ -3309,7 +3590,7 @@ local function solve(player,mode)
     -- fn37's tuple is not the displayed HUD angle. In particular tuple #8 is an
     -- initial angle; #6 is the final velocity after native lead/solver iterations.
     local inputs=lastNativeInputs
-    if getmetatable(q.AutoThrowType)~=nil or modeTransaction or q.AutoThrowType.Enabled~=true then return nil,'NATIVE_MODE_SCOPE_BUSY' end
+    if getmetatable(q.AutoThrowType)~=nil or modeTransaction or q.AutoThrowType.Enabled~=true then return nil,'ENGINE_MODE_SCOPE_BUSY' end
     -- fn34 independently reads SelectedType when automatic mode is disabled.
     -- Never leave Auto Throw Type OFF between solves or during pregame/setup.
     modeTransaction={q=q,auto=q.AutoThrowType,enabled=rawget(q.AutoThrowType,'Enabled'),
@@ -3354,34 +3635,35 @@ local function solve(player,mode)
     local modeOwned=restoreModeTransaction()
     if yielded and not stopped then
         fatalError='Native calculator yielded; automatic settings restored and calculation cancelled'
-        controller.Stop('NATIVE_SOLVER_YIELDED'); return nil,'NATIVE_SOLVER_YIELDED'
+        controller.Stop('ENGINE_SOLVER_YIELDED'); return nil,'ENGINE_SOLVER_YIELDED'
     end
     if stopped then return nil,'STOPPED' end
+    if ok and dir==nil then return nil,profile.LastError end
     if not ok then
         fatalError=clean(dir); log('SOLVER_ERROR',dir)
-        controller.Stop('NATIVE_SOLVER_ERROR'); return nil,'NATIVE_SOLVER_ERROR'
+        controller.Stop('ENGINE_SOLVER_ERROR'); return nil,'ENGINE_SOLVER_ERROR'
     end
     if not modeOwned or q.AutoThrowType.Enabled~=true or returnedMode~=nil and returnedMode~=nativeMode then
         fatalError='Native mode changed during protected solve'
-        controller.Stop('NATIVE_MODE_SCOPE_CONFLICT'); return nil,'NATIVE_MODE_SCOPE_CONFLICT'
+        controller.Stop('ENGINE_MODE_SCOPE_CONFLICT'); return nil,'ENGINE_MODE_SCOPE_CONFLICT'
     end
-    if not ownsLock() or not teammate(player) or profile.selector()~=player.Character then return nil,'NATIVE_TARGET_MISMATCH' end
-    if not refreshNativeInputs() or lastNativeInputs~=inputs then return nil,'NATIVE_SETTINGS_CHANGED_DURING_SOLVE' end
+    if not ownsLock() or not teammate(player) or profile.selector()~=player.Character then return nil,'ENGINE_TARGET_MISMATCH' end
+    if not refreshNativeInputs() or lastNativeInputs~=inputs then return nil,'ENGINE_SETTINGS_CHANGED_DURING_SOLVE' end
     origin,velocity=nativeVector(origin),nativeVector(velocity)
     if not vector(origin) or not vector(velocity) or not finite(time) or time<.05
-        or not finite(power) or power<=0 or power>100 or velocity.Magnitude<1 or not modes[returnedMode] then return nil,'NATIVE_SOLVER_INVALID' end
+        or not finite(power) or power<=0 or power>100 or velocity.Magnitude<1 or not modes[returnedMode] then return nil,'ENGINE_SOLVER_INVALID' end
     local arrival=origin+velocity*time-V(0,.5*CFG.Gravity*time*time,0)
     local ground=lines.ground
-    if ground and arrival.Y<ground.Position.Y+ground.Size.Y*.5-.01 then return nil,'NATIVE_ARRIVAL_BELOW_FIELD' end
+    if ground and arrival.Y<ground.Position.Y+ground.Size.Y*.5-.01 then return nil,'ENGINE_ARRIVAL_BELOW_FIELD' end
     aimpoint=nativeVector(aimpoint)
-    if not vector(aimpoint) then return nil,'NATIVE_AIMPOINT_INVALID' end
+    if not vector(aimpoint) then return nil,'ENGINE_AIMPOINT_INVALID' end
     -- #7 precedes native vertical lead and AntiOOB. Only compare X/Z and
     -- reproduce the observed native clamp; this is arithmetic consistency,
     -- not an invented catch-height or catch-radius calibration.
     local target=aimpoint
     local oob=q.AntiOOB
     if type(oob)=='table' and oob.Enabled then
-        if not finite(oob.XTolerance) or not finite(oob.ZTolerance) then return nil,'NATIVE_ANTIOOB_CONFIG_UNVERIFIED' end
+        if not finite(oob.XTolerance) or not finite(oob.ZTolerance) then return nil,'ENGINE_ANTIOOB_CONFIG_UNVERIFIED' end
         target=V(clamp(target.X,-75+oob.XTolerance,75+oob.XTolerance),target.Y,
             clamp(target.Z,-175+oob.ZTolerance,175+oob.ZTolerance))
     end
@@ -3393,7 +3675,7 @@ local function solve(player,mode)
     if endpointError>endpointTolerance then
         arrivalRejects[mode]={target=player.Name,origin=origin,velocity=velocity,time=time,arrival=arrival,aim=target,
             error=endpointError,tolerance=endpointTolerance,epoch=possession.epoch}
-        return nil,'NATIVE_ARRIVAL_AIMPOINT_MISMATCH',{Error=endpointError,Tolerance=endpointTolerance,Time=time,Power=power,
+        return nil,'ENGINE_ARRIVAL_AIMPOINT_MISMATCH',{Error=endpointError,Tolerance=endpointTolerance,Time=time,Power=power,
             Arrival={arrival.X,arrival.Y,arrival.Z},Aim={target.X,target.Y,target.Z}}
     end
     if endpointError>.01 then arrivalResiduals[mode]={error=endpointError,tolerance=endpointTolerance,epoch=possession.epoch} end
@@ -3403,14 +3685,14 @@ local function solve(player,mode)
         -- Native AutoCorrect/placement may change pitch; validate its returned
         -- path, not an invented equality between input and release elevation.
         if power>angleControl.powerCap+1 then
-            controller.angle.status='NATIVE_ADAPTIVE_POWER_CAP_EXCEEDED';return nil,'NATIVE_ADAPTIVE_POWER_CAP_EXCEEDED'
+            controller.angle.status='ENGINE_ADAPTIVE_POWER_CAP_EXCEEDED';return nil,'ENGINE_ADAPTIVE_POWER_CAP_EXCEEDED'
         end
         controller.angle.origins[player]={origin=origin,head=launchHead,at=os.clock(),epoch=possession.epoch,profile=profile}
     end
     if mag then
         if not controller.mag.Allowed(player) then return controller.mag.Reject('MAG_TRUST_REVOKED') end
         if math.abs(arrival.Y-aimpoint.Y-appliedLead.Y)>endpointTolerance then return controller.mag.Reject('MAG_VERTICAL_LEAD_NOT_HONORED') end
-        controller.mag.status='NATIVE_OUTPUT_VERIFIED_CATCH_UNCALIBRATED'
+        controller.mag.status='ENGINE_OUTPUT_VERIFIED_CATCH_UNCALIBRATED'
     end
     if soft or jump then
         local prefix=jump and 'JUMP_BULLET_' or 'CLOSE_BULLET_'
@@ -3432,27 +3714,38 @@ local function solve(player,mode)
         if math.atan(velocity.Y/math.max(.001,flat(velocity).Magnitude))>(math.pi/2+rise)/2+.0001 then return reject('HIGH_ARC_REJECTED',soft and touch.method=='POWER') end
         if soft then
             touch.origins[player]={origin=origin,head=launchHead,at=os.clock(),epoch=possession.epoch,profile=profile}
-            touch.record(player,mode,requestedPower,power,'NATIVE_OUTPUT_ACCEPTED t='..string.format('%.3f',time))
+            touch.record(player,mode,requestedPower,power,'ENGINE_OUTPUT_ACCEPTED t='..string.format('%.3f',time))
             if touch.method=='POWER' then touch.methodReason='DIRECT_POWER_CONFIRMED' end
         end
     end
     appliedLead=appliedLead or profile.leads[soft and 'Bullet' or nativeMode]
     if fastJump and (not finite(requestedPower) or math.abs(power-requestedPower)>1 or math.abs(velocity.Magnitude-power)>1
-        or math.abs(arrival.Y-aimpoint.Y-appliedLead.Y)>endpointTolerance) then return nil,'NATIVE_JUMP_POWER_OR_LEAD_UNVERIFIED' end
+        or math.abs(arrival.Y-aimpoint.Y-appliedLead.Y)>endpointTolerance) then return nil,'ENGINE_JUMP_POWER_OR_LEAD_UNVERIFIED' end
     if fastJump then
         local rise=math.atan((arrival.Y-origin.Y)/math.max(.001,flat(arrival-origin).Magnitude))
-        if math.atan(velocity.Y/math.max(.001,flat(velocity).Magnitude))>(math.pi/2+rise)/2+.0001 then return nil,'NATIVE_JUMP_HIGH_ARC_REJECTED' end
+        if math.atan(velocity.Y/math.max(.001,flat(velocity).Magnitude))>(math.pi/2+rise)/2+.0001 then return nil,'ENGINE_JUMP_HIGH_ARC_REJECTED' end
     end
     return {origin=origin,velocity=velocity,power=power,time=time,mode=mag and 'Dime' or (soft or jump) and 'Bullet' or nativeJump and 'Jump' or mode,arrival=arrival,
         variant=mode,softBullet=soft,jumpBullet=jump,nativeCoverageJump=nativeJump,screen=screen,nativeMode=nativeMode,appliedLead=appliedLead,
         magTrial=mag,magPlayer=mag and player or nil,magTrustSource=mag and controller.mag.Source(player,false) or nil,
         magExtraY=mag and controller.mag.extraY or nil,magBaseLead=mag and profile.leads.Dime or nil,
         angleControl=angleControl,actualAngle=actualAngle,nativeAngleAdjustment=angleControl and actualAngle-angleControl.requested or nil,
-        powerMethod=fastJump and 'NATIVE_JUMP_POWER_LOW' or soft and touch.method or 'NATIVE',requestedPower=requestedPower,
+        powerMethod=fastJump and 'ENGINE_JUMP_POWER_LOW' or soft and touch.method or 'NATIVE',requestedPower=requestedPower,
         effectiveYLead=arrival.Y-aimpoint.Y,verticalLeadControlActive=math.abs((arrival.Y-aimpoint.Y)-appliedLead.Y)<=endpointTolerance,
         nativeInput=nativeInput,nativeInputKind=fastJump and 'POWER' or angleControl and 'ANGLE_DEGREES' or ((soft or jump) and (not soft or touch.method=='POWER') or not soft and not jump and q.ManualType=='Power') and 'POWER' or 'ANGLE_DEGREES',
         launchHead=launchHead,qbModel=qbModel,targetPosition=targetPosition,targetVelocity=targetVelocity,
         passYards=flat(arrival-origin).Magnitude/3,at=os.clock()}
+end
+-- Read-only preview API for the owned engine; never sends or activates a tool.
+function controller.PreviewReceiver(player,variant)
+    if stopped or inTick or sequence or choice then return nil,'PLANNER_BUSY_OR_STOPPED' end
+    if variant~='Bullet' and variant~='Fit' and variant~='Dime' and variant~='CoverageJump' and variant~='SoftBullet' and variant~='QuickBullet' then return nil,'UNKNOWN_VARIANT' end
+    if not profile or not profile.StateCurrent() then local why;profile,why=discover();if not profile then return nil,why end end
+    if not refreshNativeInputs() then return nil,'ENGINE_SETTINGS_INVALID' end
+    frameCalls=0
+    local shot,why,evidence=solve(player,variant)
+    restoreLock()
+    return shot,why,evidence
 end
 local plannerModes=controller.passPlan.openComfort and {'SoftBullet','QuickBullet','Bullet','Fit','Dime'}
     or controller.passPlan.preferJump and {'Jump','SoftBullet','QuickBullet','Bullet','Fit','Dime'} or {'SoftBullet','QuickBullet','Bullet','Fit','Dime','Jump'}
@@ -3516,7 +3809,7 @@ local function evaluate(receivers,indices,defenders,now)
             else
                 g.cache.shots[mode]=nil
                 receiverRejects[g.r.player.Name..'/'..mode]=why
-                if why=='NATIVE_SETTINGS_CHANGED_DURING_SOLVE' then return end
+                if why=='ENGINE_SETTINGS_CHANGED_DURING_SOLVE' then return end
             end
         end
         if calls>=callLimit or os.clock()-started>=CFG.PlanSeconds then
@@ -3839,7 +4132,7 @@ local function holdManual(r,reason,evidence)
     if not r or not teammate(r.player) then releaseChoice(); setGate('NO_ACTIVE_DOWNFIELD_RECEIVER'); return end
     local eligible,rejection=receiverReady(r.player,r.sample,os.clock())
     if not eligible then releaseChoice(); setGate(rejection); return end
-    if not lock(r.player) then releaseChoice(); setGate('NATIVE_LOCK_BUSY'); return end
+    if not lock(r.player) then releaseChoice(); setGate('ENGINE_LOCK_BUSY'); return end
     local stable=choice and choice.player==r.player and choice.model==r.player.Character
     r.model=r.player.Character; r.manualOnly=true; r.openSince=nil
     r.shot=r.shot or {mode='NATIVE',window='MANUAL_ONLY'}
@@ -3917,7 +4210,7 @@ controller.receiverEvidence=(function()
     end
     function e.ReadSettings()
         local out={}
-        if profile and profile.leads and aliveConnection(profile.preview) and aliveConnection(profile.release) then
+        if profile and profile.leads and profile.IsAlive() and profile.StateCurrent() then
             for _,mode in ipairs({'Bullet','Fit','Jump','Dive','Dime'}) do
                 local lead=profile.leads[mode]
                 if lead and finite(lead.X) and finite(lead.Y) then out[mode]={X=lead.X,Y=lead.Y} end
@@ -3927,7 +4220,7 @@ controller.receiverEvidence=(function()
     end
     function e.NativeContext()
         local q=profile and profile.q;if not q then return {} end
-        local parts={tostring(q.ManualType),tostring(q.Angle),tostring(q.Power),tostring(q.PreferHighArc),tostring(q.AutoCorrect),tostring(workspace.Gravity)}
+        local parts={profile.Version,tostring(q.ManualType),tostring(q.Angle),tostring(q.Power),tostring(q.PreferHighArc),tostring(q.AutoCorrect),tostring(workspace.Gravity)}
         local function add(v) parts[#parts+1]=(type(v)=='number' or type(v)=='boolean' or type(v)=='string') and tostring(v) or 'UNAVAILABLE' end
         for _,setting in ipairs({'SmartPass','AntiOOB'}) do
             local value=q[setting]
@@ -3936,7 +4229,7 @@ controller.receiverEvidence=(function()
         for i,value in ipairs(parts) do parts[i]=tostring(value) end
         local signature=table.concat(parts,':');local chunks={}
         for i=1,#signature,90 do chunks[#chunks+1]=signature:sub(i,i+89) end
-        return {Signature=signature,SignatureParts=chunks,Complete=#chunks<=8,Source='QUALIFIED_SHARED_NATIVE_SETTINGS'}
+        return {Signature=signature,SignatureParts=chunks,Complete=#chunks<=8,Source='PELICAN_OWNED_SETTINGS'}
     end
     function e.Bindings(shot)
         local x=shot.mode;local y=shot.mode
@@ -4133,12 +4426,12 @@ controller.receiverEvidence=(function()
                             and alt.power==base.power and alt.distance and base.distance and math.abs(alt.distance-base.distance)<=5
                             and ((dx==0 and base.yActive==true and alt.yActive==true and math.abs(dy)>0 and math.abs(dy)<=.5) or (dy==0 and math.abs(dx)>0 and math.abs(dx)<=.5)) then
                             local altLow=wilson(alt.desired,alt.n)
-                            if altLow>baseHigh and badSettings[settingKey(alt.session,alt.X,alt.Y,alt.context)] then reject('ALTERNATIVE_HAS_OPPONENT_POSSESSION')
+                            if altLow>baseHigh and badSettings[settingKey(alt.session,alt.X,alt.Y,alt.context)] then reject('ALTERENGINE_HAS_OPPONENT_POSSESSION')
                             elseif altLow>baseHigh then
                                 recommendations[#recommendations+1]={Mode='Fit',Axis=dx~=0 and 'X' or 'Y',From=dx~=0 and base.X or base.Y,
                                     To=dx~=0 and alt.X or alt.Y,CurrentDesired=base.desired,CurrentN=base.n,ComparedDesired=alt.desired,ComparedN=alt.n,
                                     CurrentIds=base.ids,ComparedIds=alt.ids,IntervalSeparation=altLow-baseHigh,
-                                    Kind='OBSERVED_STYLE_ALTERNATIVE_NOT_CAUSAL_FAULT',RequiredMovement='UNKNOWN',CompletionEffect='UNPROVEN'}
+                                    Kind='OBSERVED_STYLE_ALTERENGINE_NOT_CAUSAL_FAULT',RequiredMovement='UNKNOWN',CompletionEffect='UNPROVEN'}
                             end
                         end
                     end
@@ -4391,7 +4684,7 @@ local function releaseNow(ball,selected,defenders,now)
     if receiverMenu and receiverMenu.Visible then setGate('RECEIVER_MENU_OPEN'); return end
     local current,reason=ready()
     if not current or current.tool~=ball.tool then setGate(reason or 'POSSESSION_CHANGED'); return end
-    if current.nativeThrow then setGate('NATIVE_MANUAL_THROW_IN_PROGRESS'); return end
+    if current.nativeThrow then setGate('ENGINE_MANUAL_THROW_IN_PROGRESS'); return end
     if not readLines(now) then releaseChoice(); setGate(lines.status); return end
     if controller.field.QBPast(current.root) then setGate('QB_PAST_LOS'); return end
     local eligible,rejection=receiverReady(selected.player,selected.sample,now)
@@ -4413,12 +4706,12 @@ local function releaseNow(ball,selected,defenders,now)
     end
     -- Solve the actual throw last so the native preview/captures and pose
     -- reference describe the released candidate, not its counterfactual.
-    receipt.stage='FINAL_NATIVE_SOLVE'
+    receipt.stage='FINAL_ENGINE_SOLVE'
     local shot;shot,why,receipt.failure=solve(selected.player,selected.shot.variant or selected.shot.mode)
     if shot then receipt.shot=shot;receipt.stage='FINAL_TUPLE_NOT_GRADED' end
     if stopped or sequence~=activeSequence then return end
     if not shot then setGate(why); return end
-    if os.clock()-now>.28 then setGate('DECISION_STALE_AFTER_NATIVE_SOLVER'); return end
+    if os.clock()-now>.28 then setGate('DECISION_STALE_AFTER_ENGINE_SOLVER'); return end
     if not readLines(os.clock()) then releaseChoice(); setGate(lines.status); return end
     local receiver,freshDefenders,changed=currentDefenders(selected.player,os.clock())
     if not receiver or not freshDefenders then setGate(changed or 'PLAYER_OBSERVATIONS_CHANGED');return end
@@ -4463,7 +4756,7 @@ local function releaseNow(ball,selected,defenders,now)
     if shot.magTrial and not controller.mag.Allowed(selected.player) then setGate('MAG_TRUST_REVOKED');return end
     current,reason=ready()
     if not current or current.tool~=ball.tool or current.remote~=ball.remote then setGate(reason or 'POSSESSION_CHANGED'); return end
-    if current.nativeThrow then setGate('NATIVE_MANUAL_THROW_IN_PROGRESS'); return end
+    if current.nativeThrow then setGate('ENGINE_MANUAL_THROW_IN_PROGRESS'); return end
     if controller.field.QBPast(current.root) then releaseChoice(); setGate('QB_PAST_LOS'); return end
     if current.model~=shot.qbModel or (current.head.Position-shot.launchHead).Magnitude>.5 then
         setGate('QB_LAUNCH_POSE_CHANGED_REPLAN');return
@@ -4503,7 +4796,7 @@ local function releaseNow(ball,selected,defenders,now)
     end
     log('REQUEST',evidence)
     local ok,err=pcall(function()
-        ball.remote:FireServer('Clicked',shot.origin-unit*5+V(70000000,0,0),shot.origin+unit*10000,shot.power,1)
+        local packet,why=PelicanFF3.Packet(shot,false);assert(packet,why);ball.remote:FireServer(table.unpack(packet,1,5))
     end)
     local throwId=controller.history.Shot(shot,selected.player,selected.sample,ok and 'API_ACCEPTED_UNCONFIRMED' or 'AMBIGUOUS_NO_RETRY','AUTO_QB',defenders)
     if ok then
@@ -4532,8 +4825,8 @@ local function driveSequence(now)
     local seq=sequence
     if not seq then return end
     local ball,why=ready()
-    if not profile or not aliveConnection(profile.preview) or not aliveConnection(profile.release) then
-        cancelSequence('WAIT_YUNA_SOURCE_PROFILE');releaseChoice();setGate('WAIT_YUNA_SOURCE_PROFILE');return
+    if not profile or not profile.IsAlive() or not profile.StateCurrent() then
+        cancelSequence('WAIT_REPLICATED_GAME_STATE');releaseChoice();setGate('WAIT_REPLICATED_GAME_STATE');return
     end
     if not ball or ball.nativeThrow or not throwing or not choice or choice.player~=seq.player
         or seq.model~=seq.player.Character or seq.qbModel~=ball.model or seq.hum~=ball.hum
@@ -4646,14 +4939,14 @@ local function tick(now,cachedOnly)
             initialFieldDiscovered=true
         end
         if renderReceivers and receiverMenu and receiverMenu.Visible then renderReceivers(now) end
-        if profile and (not aliveConnection(profile.preview) or not aliveConnection(profile.release)) then
+        if profile and (not profile.IsAlive() or not profile.StateCurrent()) then
             releaseChoice(); profile=nil; nextDiscovery=0; log('PROFILE','Disconnected; rediscovering')
         end
         if not profile and now>=nextDiscovery then
             nextDiscovery=now+CFG.DiscoveryInterval
             local why; profile,why=discover()
             if not profile then resetFieldWait(); setGate(why); return end
-            log('PROFILE','Shared selector settings + native final solver + live release matched')
+            log('PROFILE','Pelican-owned solver and observed replicated state ready')
         end
         -- A continuous equipped/throwable possession permits exactly one request.
         -- A later authoritative play transition or actual change of equipped
@@ -4661,23 +4954,23 @@ local function tick(now,cachedOnly)
         observePossession(now)
         local ball,why=ready()
         if not ball then resetFieldWait(); releaseChoice(); setGate(why); return end
-        if not refreshNativeInputs() then resetFieldWait(); releaseChoice(); setGate('NATIVE_LEAD_CHANGED'); return end
+        if not refreshNativeInputs() then resetFieldWait(); releaseChoice(); setGate('ENGINE_LEAD_CHANGED'); return end
         if ball.nativeThrow and usedTools[ball.tool]~=possession.epoch then
             usedTools[ball.tool]=possession.epoch
             pending={tool=ball.tool,model=ball.model,target=choice and choice.player.Name or 'NATIVE',
-                mode=choice and choice.shot.mode or 'NATIVE',at=now,outcome='NATIVE_MANUAL_THROW_UNCONFIRMED',source='NATIVE_ANIMATION_OBSERVED; REQUEST_NOT_PROVEN'}
+                mode=choice and choice.shot.mode or 'NATIVE',at=now,outcome='ENGINE_MANUAL_THROW_UNCONFIRMED',source='ENGINE_ANIMATION_OBSERVED; REQUEST_NOT_PROVEN'}
             log('MANUAL','Native Throw animation owns this possession; no competing AUTO request')
         end
         if pending and usedTools[ball.tool]==possession.epoch then
             resetFieldWait()
-            setGate(pending.outcome=='NATIVE_MANUAL_THROW_UNCONFIRMED' and pending.outcome
+            setGate(pending.outcome=='ENGINE_MANUAL_THROW_UNCONFIRMED' and pending.outcome
                 or pending.outcome=='AMBIGUOUS_NO_RETRY' and 'REQUEST_AMBIGUOUS_NO_RETRY' or 'REQUEST_SENT_UNCONFIRMED')
             -- Do not keep a lock invisibly after a rejected/unknown request.
             if now-pending.at>1 then releaseChoice() end
             return
         end
-        if lease and not ownsLock() then resetFieldWait(); releaseChoice(); setGate('EXTERNAL_NATIVE_LOCK_EDIT'); return end
-        if profile.q.Locked and not lease then resetFieldWait(); setGate('USER_NATIVE_LOCK_ACTIVE'); return end
+        if lease and not ownsLock() then resetFieldWait(); releaseChoice(); setGate('EXTERNAL_ENGINE_LOCK_EDIT'); return end
+        if profile.q.Locked and not lease then resetFieldWait(); setGate('USER_ENGINE_LOCK_ACTIVE'); return end
         if not lineReady and receiverMenu and receiverMenu.Visible then
             resetFieldWait(); releaseChoice(); setGate('RECEIVER_MENU_OPEN'); return
         end
@@ -4776,7 +5069,7 @@ local function tick(now,cachedOnly)
         if best.shot.mode=='Fit' or (best.shot.jumpBullet or best.shot.nativeCoverageJump) and (controller.passPlan.openComfort or controller.safety.enabled) then
             -- Reserve final calls for the candidate and fresh counterfactuals
             -- (three for a league layer-window Fit). Avoid a redundant preview.
-            if lock(best.player) then final=best.shot else failed='NATIVE_LOCK_BUSY' end
+            if lock(best.player) then final=best.shot else failed='ENGINE_LOCK_BUSY' end
         else final,failed,failure=solve(best.player,best.shot.variant or best.shot.mode) end
         if not final then
             if shotCache[best.player] then shotCache[best.player].shots[best.shot.variant or best.shot.mode]=nil end
@@ -4827,7 +5120,7 @@ end
 local nativeUI
 local built,buildError=pcall(function()
     gui=Instance.new('ScreenGui'); gui.Name='PELICAN_FF3_AUTO_QB_V26'; gui.ResetOnSpawn=false; gui.DisplayOrder=1000; gui.Parent=pg
-    status=button('WAIT YUNA',-166,138)
+    status=button('PELICAN READY',-166,138)
     assistance.guideUI=Instance.new('Frame');assistance.guideUI.Name='RunGuide';assistance.guideUI.Size=UDim2.new(1,0,1,0)
     assistance.guideUI.Position=UDim2.fromOffset(0,0);assistance.guideUI.BackgroundTransparency=1;assistance.guideUI.Visible=false
     assistance.guideUI.Active=false;assistance.guideUI.Parent=gui
@@ -4975,8 +5268,39 @@ local built,buildError=pcall(function()
         receiverMenu.Visible=not receiverMenu.Visible;controller.receiverEvidence.panel.Visible=false
         if receiverMenu.Visible then renderReceivers() end
     end)
+    controller.EngineControls={}
+    local function settingBox(name,text,callback)
+        local box=Instance.new('TextBox');box.Name=name;box.Text=text;box.PlaceholderText=name;box.ClearTextOnFocus=false
+        box.Size=UDim2.fromOffset(150,30);box.TextSize=13;box.TextColor3=Color3.new(1,1,1);box.BackgroundColor3=Color3.fromRGB(28,37,34)
+        box.Visible=expanded;box.Parent=gui;controller.EngineControls[#controller.EngineControls+1]=box
+        connect(box.FocusLost,function() callback(box);clearWindows();releaseChoice() end)
+        return box
+    end
+    local engine=controller.Engine
+    local calculation=button('CALC '..engine.q.ManualType,-400,150,162);calculation.Name='EngineCalculation';calculation.Visible=expanded
+    controller.EngineControls[#controller.EngineControls+1]=calculation
+    connect(calculation.Activated,function()
+        engine.Set('ManualType',engine.q.ManualType=='Power' and 'Angle' or 'Power');calculation.Text='CALC '..engine.q.ManualType
+        releaseChoice();clearWindows()
+    end)
+    settingBox('Power',tostring(engine.q.Power),function(box) engine.Set('Power',tonumber(box.Text));box.Text=tostring(engine.q.Power) end)
+    settingBox('Angle',tostring(engine.q.Angle),function(box) engine.Set('Angle',tonumber(box.Text));box.Text=tostring(engine.q.Angle) end)
+    local leadModes={'Bullet','Fit','Dime','Jump','Dive'};local leadIndex=1
+    local leadButton=button('LEAD Bullet',-400,150,192);leadButton.Name='LeadMode';leadButton.Visible=expanded
+    controller.EngineControls[#controller.EngineControls+1]=leadButton
+    local xBox,yBox
+    local function saveLead()
+        local mode=leadModes[leadIndex];engine.SetLead(mode,tonumber(xBox.Text),tonumber(yBox.Text))
+        xBox.Text=tostring(engine.leads[mode].X);yBox.Text=tostring(engine.leads[mode].Y)
+    end
+    xBox=settingBox('Lead X',tostring(engine.leads.Bullet.X),saveLead)
+    yBox=settingBox('Lead Y',tostring(engine.leads.Bullet.Y),saveLead)
+    connect(leadButton.Activated,function()
+        leadIndex=leadIndex%#leadModes+1;local mode=leadModes[leadIndex];leadButton.Text='LEAD '..mode
+        xBox.Text=tostring(engine.leads[mode].X);yBox.Text=tostring(engine.leads[mode].Y)
+    end)
     local paint = controller.league.Paint
-    controller.league.Paint = function() paint(); if nativeUI then nativeUI.Refresh() end end
+    controller.league.Paint = function() paint();for _,control in ipairs(controller.EngineControls) do control.Visible=expanded end;if nativeUI then nativeUI.Refresh() end end
     expanded = PelicanUI.Detect(Input, context.UI and context.UI.Platform).Mode == 'Desktop'
     controller.SetProfile(controller.league.requested,'INITIAL_PROFILE')
     connect(autoButton.Activated,function() controller.SetAuto(not auto) end)
@@ -4995,6 +5319,13 @@ local built,buildError=pcall(function()
     end) end
     nativeUI = PelicanUI.Attach(controller, gui, {Context = context, Title = 'FF3 Auto QB', Keys = {F8 = function() preserve(true) end, F6 = function() if context.RequestReload then context.RequestReload() end end}, Hint = 'Right Shift: fold  |  F8: copy  |  F6: reload'})
     controller.UI = nativeUI
+    connect(Input.InputBegan,function(input,processed)
+        if processed or Input:GetFocusedTextBox() then return end
+        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch or input.KeyCode==Enum.KeyCode.ButtonR2 then
+            controller.manualInput.untilAt=os.clock()+.35
+            releaseChoice()
+        end
+    end)
     connect(workspace.DescendantAdded,onLineAdded)
     connect(pg.DescendantAdded,onLineAdded)
     if core and core.DescendantAdded then connect(core.DescendantAdded,onLineAdded) end

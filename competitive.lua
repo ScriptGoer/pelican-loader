@@ -1,5 +1,5 @@
 -- Compact FF3 league profile; shares normal loader ownership/cleanup and route.
--- Yuna is still started separately. No credentials or game IDs are introduced.
+-- Shares the independent engine; Yuna is optional.
 local supplied=... or {}
 assert(type(supplied)=='table','PELICAN competitive options must be a table')
 assert(game.PlaceId==82866880824588,'PELICAN competitive requires the observed FF3 live place')

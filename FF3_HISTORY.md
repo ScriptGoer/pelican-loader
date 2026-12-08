@@ -1,5 +1,7 @@
 # FF3 V26.4: retained history and optional private JSONBin sync
 
+**V27 update:** current settings and trajectory records identify `PELICAN_OWNED_SETTINGS` and the independent engine version. They are Pelican settings, not readback from Yuna. Historical native/Yuna records retain their old provenance and should not be treated as calibrated evidence for the new solver. [Current integration](FF3_INDEPENDENT.md).
+
 The [desktop/mobile interface](PLATFORM_SUPPORT.md) keeps window preferences in a separate `pelican_ui_v1.json` file. It does not move history or credentials into UI configuration. Existing history and sync controls remain available in the native panel.
 
 V26.21 fixes stale final-rejection metrics and retains bounded per-receiver mode-attempt diagnostics. Passing rules remain unchanged. [Current evidence behavior](FF3_FINAL_EVIDENCE.md).

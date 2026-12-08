@@ -21,7 +21,34 @@ vector.__index = function(v, k) if k == 'Magnitude' then return math.sqrt(v.X*v.
 vector.__sub = function(a,b) return setmetatable({X=a.X-b.X,Y=a.Y-b.Y},vector) end
 vector.__add = function(a,b) return setmetatable({X=a.X+b.X,Y=a.Y+b.Y},vector) end
 Mock.Vector2 = {new = function(x,y) return setmetatable({X=x,Y=y},vector) end}
-Mock.Vector3 = {new = function(x,y,z) return {X=x,Y=y or x,Z=z or x} end}
+local vector3={}
+Mock.Vector3 = {new = function(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},vector3) end}
+vector3.__index=function(v,k)
+    if k=='Magnitude' then return math.sqrt(v.X*v.X+v.Y*v.Y+v.Z*v.Z) end
+    if k=='Unit' then local m=v.Magnitude;return Mock.Vector3.new(v.X/m,v.Y/m,v.Z/m) end
+    if k=='Dot' then return function(a,b) return a.X*b.X+a.Y*b.Y+a.Z*b.Z end end
+    if k=='Cross' then return function(a,b) return Mock.Vector3.new(a.Y*b.Z-a.Z*b.Y,a.Z*b.X-a.X*b.Z,a.X*b.Y-a.Y*b.X) end end
+    if k=='Lerp' then return function(a,b,t) return a+(b-a)*t end end
+end
+vector3.__add=function(a,b) return Mock.Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
+vector3.__sub=function(a,b) return Mock.Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
+vector3.__unm=function(a) return Mock.Vector3.new(-a.X,-a.Y,-a.Z) end
+vector3.__mul=function(a,b)
+    if type(a)=='number' then a,b=b,a end
+    if type(b)=='number' then return Mock.Vector3.new(a.X*b,a.Y*b,a.Z*b) end
+    return Mock.Vector3.new(a.X*b.X,a.Y*b.Y,a.Z*b.Z)
+end
+vector3.__div=function(a,b) return Mock.Vector3.new(a.X/b,a.Y/b,a.Z/b) end
+Mock.Vector3.zero=Mock.Vector3.new()
+local originalTypeof=typeof
+function Mock.typeof(v)
+    if type(v)=='table' then
+        if rawget(v,'_props') then return 'Instance' end
+        if getmetatable(v)==vector3 then return 'Vector3' end
+        if getmetatable(v)==vector then return 'Vector2' end
+    end
+    return originalTypeof(v)
+end
 Mock.UDim2 = {new = function(xs,xo,ys,yo) return {X={Scale=xs,Offset=xo},Y={Scale=ys,Offset=yo}} end}
 function Mock.UDim2.fromOffset(x,y) return Mock.UDim2.new(0,x,0,y) end
 function Mock.UDim2.fromScale(x,y) return Mock.UDim2.new(x,0,y,0) end
@@ -34,6 +61,7 @@ end})
 local methods = {}
 local function isa(class,target)
     if class == target or target == 'Instance' then return true end
+    if target == 'BasePart' then return class == 'Part' or class == 'MeshPart' end
     if target == 'GuiButton' then return class == 'TextButton' or class == 'ImageButton' end
     if target == 'GuiObject' then return class == 'Frame' or class == 'ScrollingFrame' or class == 'TextButton' or class == 'TextLabel' or class == 'TextBox' or class == 'ImageButton' end
     return false
@@ -55,11 +83,12 @@ meta.__newindex = function(o,k,v)
 end
 Mock.Instance = {new = function(class)
     local o = setmetatable({_props={ClassName=class,Name=class,Visible=true,Enabled=true,Size=Mock.UDim2.fromOffset(100,22),Position=Mock.UDim2.fromOffset(0,0),AnchorPoint=Mock.Vector2.new(0,0),AbsoluteSize=Mock.Vector2.new(1280,720),BackgroundTransparency=0,TextSize=10,Text='',DisplayOrder=0},_children={},_signals={},_attrs={}},meta)
-    for _,key in ipairs({'ChildAdded','DescendantAdded','AncestryChanged','Destroying','Activated','MouseEnter','MouseLeave','InputBegan','InputEnded','Event','OnTeleport','CharacterAdded'}) do o._props[key]=Mock.signal() end
+    for _,key in ipairs({'ChildAdded','DescendantAdded','AncestryChanged','Destroying','Activated','MouseEnter','MouseLeave','InputBegan','InputEnded','Event','OnTeleport','CharacterAdded','FocusLost'}) do o._props[key]=Mock.signal() end
     return o
 end}
 function methods:IsA(c) return isa(self.ClassName,c) end
 function methods:GetChildren() return table.clone(self._children) end
+function methods:GetFullName() return self.Parent and self.Parent:GetFullName()..'.'..self.Name or self.Name end
 function methods:GetDescendants() local out={};local function add(o) for _,c in ipairs(o:GetChildren()) do out[#out+1]=c;add(c) end end;add(self);return out end
 function methods:GetPropertyChangedSignal(k) if not self._signals[k] then self._signals[k]=Mock.signal() end;return self._signals[k] end
 function methods:FindFirstChild(n) for _,c in ipairs(self._children) do if c.Name==n then return c end end end
@@ -68,6 +97,9 @@ function methods:WaitForChild(n) return assert(self:FindFirstChild(n),n) end
 function methods:IsDescendantOf(p) local o=self.Parent;while o do if o==p then return true end;o=o.Parent end;return false end
 function methods:SetAttribute(k,v) self._attrs[k]=v end
 function methods:GetAttribute(k) return self._attrs[k] end
+function methods:GetNetworkPing() return self.Ping or 0 end
+function methods:GetPlayingAnimationTracks() return self.Tracks or {} end
+function methods:GetState() return Mock.Enum.HumanoidStateType.Running end
 function methods:GetAttributeChangedSignal(k) return self:GetPropertyChangedSignal('attribute:'..k) end
 function methods:Fire(...) self.Event:Fire(...) end
 function methods:Destroy()
@@ -84,7 +116,7 @@ function Mock.new(mode)
     function input:GetPlatform() return mode=='Mobile' and Mock.Enum.Platform.IOS or Mock.Enum.Platform.Windows end
     function input:GetFocusedTextBox() return self.Focused end
     function input:GetPropertyChangedSignal(k) if not self.signals[k] then self.signals[k]=Mock.signal() end;return self.signals[k] end
-    for _,k in ipairs({'InputBegan','InputChanged','InputEnded','WindowFocusReleased'}) do input[k]=Mock.signal() end
+    for _,k in ipairs({'InputBegan','InputChanged','InputEnded','WindowFocusReleased','WindowFocused'}) do input[k]=Mock.signal() end
     local codec={}
     function codec:JSONEncode(value) local key='json:'..tostring(#encoded+1);encoded[#encoded+1]=value;encoded[key]=value;return key end
     function codec:JSONDecode(text) return assert(encoded[text], 'invalid JSON') end
@@ -92,7 +124,9 @@ function Mock.new(mode)
     function env.readfile(path) return assert(files[path],'missing file') end
     local player=Mock.Instance.new('Player');player.Name='TestOperator';player.UserId=1;player.DisplayName='Test Operator'
     local pg=Mock.Instance.new('PlayerGui');pg.Parent=player
-    local players={LocalPlayer=player,GetPlayers=function() return {player} end}
+    local players={LocalPlayer=player,Roster={player}}
+    function players:GetPlayers() return self.Roster end
+    function players:GetPlayerFromCharacter(model) for _,p in ipairs(self.Roster) do if p.Character==model then return p end end end
     local workspace=Mock.Instance.new('Workspace');workspace.CurrentCamera={ViewportSize=Mock.Vector2.new(1280,720)}
     local replicated=Mock.Instance.new('ReplicatedStorage');local remote=Mock.Instance.new('RemoteFunction');remote.Name='PerkRequest';remote.Parent=replicated
     local lighting=Mock.Instance.new('Lighting');lighting.Brightness=2;lighting.ClockTime=12

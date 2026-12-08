@@ -1,5 +1,7 @@
 # FF3 V26.15: native covered Jump and compact competitive profile
 
+**V27 update:** the competitive route now uses the [independent Pelican solver](FF3_INDEPENDENT.md). No Yuna startup, borrowed settings or source-profile discovery is required. The league selection and coverage policies described below are retained.
+
 The maintained loader and competitive entry now share [native PC/mobile controls](PLATFORM_SUPPORT.md). This profile's mechanics remain shared; the desktop view uses readable panels and keyboard report/reload controls. Historical compact positioning below does not constrain the new desktop layout.
 
 V26.21 fixes stale final-rejection metrics and retains bounded per-receiver mode-attempt diagnostics. Passing rules remain unchanged. [Current evidence behavior](FF3_FINAL_EVIDENCE.md).
