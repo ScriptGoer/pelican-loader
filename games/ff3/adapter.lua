@@ -23,7 +23,7 @@ function A.New(context,player,physics)
         assert(statePath[1]=='ReplicatedStorage' or statePath[1]=='Workspace','StatePath must begin with ReplicatedStorage or Workspace')
         for _,segment in ipairs(statePath) do assert(type(segment)=='string' and #segment>0 and #segment<=128,'Invalid state path segment') end
     end
-    local own={Version=A.Version,Provider='PELICAN_INDEPENDENT',LastError='NONE',StateStatus='NOT_SCANNED',StateVisited=0}
+    local own={Version=A.Version,Provider='PELICAN_INDEPENDENT',LastError='NONE',StateStatus='NOT_SCANNED',StateVisited=0,Corrections=0,LastRawResidual=0}
     local q={Enabled=true,MouseAimbot={Enabled=false},AutoThrowType={Enabled=true},SelectedType='Bullet',ManualType='Power',
         Power=95,Angle=45,Formula='Legacy',PracticeMode='Auto',PracticeArc='Low Arc',PreferHighArc=false,AutoCorrect=false,SmartPass={Enabled=false},AntiOOB={Enabled=false}}
     own.q=q;own.leads={};own.Storage=engine.Persist==false and 'DISABLED' or 'MEMORY_ONLY'
@@ -121,7 +121,7 @@ function A.New(context,player,physics)
         local th=model and model:FindFirstChild('Head');local root=model and model:FindFirstChild('HumanoidRootPart')
         if not head or not th or not root or not defaults[mode] then return nil,'POSE_UNAVAILABLE' end
         overrides=overrides or {};local l=own.leads[mode]
-        local solve=q.Formula=='Legacy' and physics.LegacySolve or physics.Solve
+        local solve=q.Formula=='Legacy' and physics.LegacyValidated or physics.Solve
         assert(type(solve)=='function','Configured formula unavailable')
         local mineRoot=mine:FindFirstChild('HumanoidRootPart')
         local shot,reason=solve({Head=head.Position,Root=mineRoot and mineRoot.Position,Target=th.Position,TargetRoot=root.Position,Mode=mode,
@@ -129,7 +129,11 @@ function A.New(context,player,physics)
             Input=q.ManualType=='Angle' and (overrides.Angle or q.Angle) or q.Power,
             LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=overrides.ManualType or (q.Formula=='Coupled' and (mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType),
             Power=overrides.Power or ((mode=='Bullet' or mode=='Fit') and 95 or q.Power),Angle=overrides.Angle or q.Angle})
-        if shot then shot.launchHead=head.Position;shot.Mode=mode end
+        if shot then
+            shot.launchHead=head.Position;shot.Mode=mode
+            if shot.LegacyCorrection then own.Corrections=own.Corrections+1 end
+            own.LastRawResidual=shot.LegacyRawResidual or 0
+        end
         return shot,reason
     end
     function own.solve(input,mode)
@@ -145,7 +149,8 @@ function A.New(context,player,physics)
     end
     function own.GetReport()
         return A.Version..'|PROVIDER=PELICAN_INDEPENDENT|STATE='..own.StateStatus..'|STATE_VISITED='..own.StateVisited
-            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
+            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|LEGACY_CORRECTIONS='..own.Corrections
+            ..'|RAW_RESIDUAL='..own.LastRawResidual..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
     end
     function own.ReadBall()
         if stopped then return nil,'STOPPED' end
@@ -177,6 +182,28 @@ function A.New(context,player,physics)
     end
     function own.Stop() stopped=true;q.Locked=false;q.LockedOnto=nil;q.LockedOntoName=nil;own.state=nil;return true end
     return own
+end
+function A.NewReceipt(ball,now)
+    return {Tool=ball.tool,Model=ball.model,Handle=ball.tool:FindFirstChild('Handle'),At=now,State='API_ACCEPTED_UNCONFIRMED'}
+end
+function A.ObserveReceipt(r,now)
+    if r.State~='API_ACCEPTED_UNCONFIRMED' then return r.State end
+    if r.ManualInput then r.State='MANUAL_INPUT_AFTER_REQUEST; AUTO_LAUNCH_UNCONFIRMED';return r.State end
+    local handle=r.Handle
+    local carrier=handle and handle.Parent
+    local carried=false
+    for _=1,16 do
+        if not carrier or carrier==workspace then break end
+        if carrier:IsA('Model') and carrier:FindFirstChildOfClass('Humanoid') then carried=true;break end
+        carrier=carrier.Parent
+    end
+    if not carried and handle and handle:IsDescendantOf(workspace) and not handle:IsDescendantOf(r.Model)
+        and handle.AssemblyLinearVelocity.Magnitude>=5 and now-r.At<=1.5 then
+        r.State='AUTO_LAUNCH_OBSERVED'
+    elseif now-r.At>=1.5 then
+        r.State=r.Tool:IsDescendantOf(r.Model) and 'AUTO_REQUEST_NOT_LAUNCHED; BALL_STILL_HELD' or 'BALL_LEFT_HAND; AUTO_LAUNCH_UNCONFIRMED'
+    end
+    return r.State
 end
 function A.Packet(shot,practice)
     if type(shot)~='table' then return nil,'INVALID_SHOT' end

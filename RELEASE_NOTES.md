@@ -1,6 +1,11 @@
 # Pelican Loader V3: native PC and mobile interfaces
 
-**Published on main: FF3 V28 independent engine and automation.** PRs #2 and #3 are merged. See [FF3_FORMULA.md](FF3_FORMULA.md) for the legacy calculation, built-in practice AUTO and automatic type selection, and [FF3_INDEPENDENT.md](FF3_INDEPENDENT.md) for architecture, controls and live evidence. Stop/reexecute any running V26 controller to acquire the new release. The current suite passes 126 tests and compiles all 23 release chunks plus both embedded runners. This file otherwise records the original platform migration; its V26/V13 payload and test counts below are historical. The current manifest is authoritative for active immutable pins.
+**V29:** MOD/TRUST replaces SAFE/MOD/TRUST; Legacy previews correct their final
+interception without relaxing endpoint checks; accepted requests receive passive
+launch receipts; MISS and BAD THROW annotate the latest automatic attempt.
+[Changes, tests and remaining server verification](FF3_V29_AUTOTHROW_FIX.md).
+
+**Published on main: FF3 V29 independent engine and automation.** PRs #2 and #3 are merged. See [FF3_FORMULA.md](FF3_FORMULA.md) for the legacy calculation, built-in practice AUTO and automatic type selection, and [FF3_INDEPENDENT.md](FF3_INDEPENDENT.md) for architecture, controls and live evidence. Stop/reexecute any running V26 controller to acquire the new release. The current suite passes 137 tests and compiles all 23 release chunks plus both embedded runners. This file otherwise records the original platform migration; its V26/V13 payload and test counts below are historical. The current manifest is authoritative for active immutable pins.
 
 All four active routes now select immutable module payload
 `86c90f8ddff1872e485d3b4a1a8ff8c25e44c40d`. That payload contains the migrated

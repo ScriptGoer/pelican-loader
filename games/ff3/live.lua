@@ -1,4 +1,4 @@
--- Compatibility entry: maintained live.lua uses the independent V28 engine.
+-- Compatibility entry: maintained live.lua uses the independent V29 engine.
 -- Historical Yuna-wrapper source remains in immutable pre-V27 releases.
 local context=... or {}
 assert(type(context)=='table','FF3 context must be a table')

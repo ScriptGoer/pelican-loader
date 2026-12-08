@@ -1,5 +1,11 @@
 # FF3 V28: legacy formula and built-in practice automation
 
+**V29 supersedes active Legacy output:** raw reference arithmetic is retained,
+while live/practice previews reconcile the same lead/launch convention with a
+consistent final interception. [Current correction, risk choices, feedback and
+launch-verification limits](FF3_V29_AUTOTHROW_FIX.md). The V28 notes below describe
+the original independent formula migration.
+
 The default independent engine now uses `Formula = "Legacy"`: a clean arithmetic
 implementation of the native calculation that pre-V27 Pelican called through
 Yuna. It does not load Yuna or inspect its current internals. The pre-rewrite

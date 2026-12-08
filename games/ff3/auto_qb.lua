@@ -547,6 +547,25 @@ function B.LegacySolve(r)
     if not valid(shot.Arrival) then return nil,'LEGACY_NONFINITE_RESULT' end
     return shot
 end
+-- Preserve legacy mode/lead rules, but solve the final moving-target/launch
+-- coupling consistently. The raw reference above remains available for audits.
+function B.LegacyValidated(r)
+    local raw,why=B.LegacySolve(r)
+    if not raw and why~='LEGACY_UNREACHABLE' then return nil,why end
+    local request={};for k,v in pairs(r) do request[k]=v end
+    local delta=(r.TargetRoot or r.Target)-(r.Root or r.Head)
+    local away=r.Velocity.Magnitude>1e-8 and delta.Magnitude>1e-8 and r.Velocity.Unit:Dot(delta.Unit)>.7
+    if not away and r.Mode~='Jump' and r.MouseAim~=true then request.LeadY=0 end
+    if r.Mode=='Bullet' or r.Mode=='Fit' then request.ManualType='Power';request.Power=95
+    elseif r.ManualType~='Angle' and raw then request.Power=raw.Power end
+    if r.PreferHighArc then return nil,'LEGACY_HIGH_ARC_CORRECTION_UNSUPPORTED' end
+    local shot,reason=B.Solve(request)
+    if not shot then return nil,reason end
+    shot.Formula='LegacyValidated';shot.LegacyRawResidual=raw and raw.Residual or nil
+    shot.LegacyRawReason=why or 'NONE'
+    shot.LegacyCorrection=not raw or (shot.Arrival-raw.Arrival).Magnitude>.001 or math.abs(shot.Time-raw.Time)>.00001
+    return shot
+end
 return B
 end)()
 local PelicanFF3 = (function()
@@ -575,7 +594,7 @@ function A.New(context,player,physics)
         assert(statePath[1]=='ReplicatedStorage' or statePath[1]=='Workspace','StatePath must begin with ReplicatedStorage or Workspace')
         for _,segment in ipairs(statePath) do assert(type(segment)=='string' and #segment>0 and #segment<=128,'Invalid state path segment') end
     end
-    local own={Version=A.Version,Provider='PELICAN_INDEPENDENT',LastError='NONE',StateStatus='NOT_SCANNED',StateVisited=0}
+    local own={Version=A.Version,Provider='PELICAN_INDEPENDENT',LastError='NONE',StateStatus='NOT_SCANNED',StateVisited=0,Corrections=0,LastRawResidual=0}
     local q={Enabled=true,MouseAimbot={Enabled=false},AutoThrowType={Enabled=true},SelectedType='Bullet',ManualType='Power',
         Power=95,Angle=45,Formula='Legacy',PracticeMode='Auto',PracticeArc='Low Arc',PreferHighArc=false,AutoCorrect=false,SmartPass={Enabled=false},AntiOOB={Enabled=false}}
     own.q=q;own.leads={};own.Storage=engine.Persist==false and 'DISABLED' or 'MEMORY_ONLY'
@@ -673,7 +692,7 @@ function A.New(context,player,physics)
         local th=model and model:FindFirstChild('Head');local root=model and model:FindFirstChild('HumanoidRootPart')
         if not head or not th or not root or not defaults[mode] then return nil,'POSE_UNAVAILABLE' end
         overrides=overrides or {};local l=own.leads[mode]
-        local solve=q.Formula=='Legacy' and physics.LegacySolve or physics.Solve
+        local solve=q.Formula=='Legacy' and physics.LegacyValidated or physics.Solve
         assert(type(solve)=='function','Configured formula unavailable')
         local mineRoot=mine:FindFirstChild('HumanoidRootPart')
         local shot,reason=solve({Head=head.Position,Root=mineRoot and mineRoot.Position,Target=th.Position,TargetRoot=root.Position,Mode=mode,
@@ -681,7 +700,11 @@ function A.New(context,player,physics)
             Input=q.ManualType=='Angle' and (overrides.Angle or q.Angle) or q.Power,
             LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=overrides.ManualType or (q.Formula=='Coupled' and (mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType),
             Power=overrides.Power or ((mode=='Bullet' or mode=='Fit') and 95 or q.Power),Angle=overrides.Angle or q.Angle})
-        if shot then shot.launchHead=head.Position;shot.Mode=mode end
+        if shot then
+            shot.launchHead=head.Position;shot.Mode=mode
+            if shot.LegacyCorrection then own.Corrections=own.Corrections+1 end
+            own.LastRawResidual=shot.LegacyRawResidual or 0
+        end
         return shot,reason
     end
     function own.solve(input,mode)
@@ -697,7 +720,8 @@ function A.New(context,player,physics)
     end
     function own.GetReport()
         return A.Version..'|PROVIDER=PELICAN_INDEPENDENT|STATE='..own.StateStatus..'|STATE_VISITED='..own.StateVisited
-            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
+            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|LEGACY_CORRECTIONS='..own.Corrections
+            ..'|RAW_RESIDUAL='..own.LastRawResidual..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
     end
     function own.ReadBall()
         if stopped then return nil,'STOPPED' end
@@ -730,6 +754,28 @@ function A.New(context,player,physics)
     function own.Stop() stopped=true;q.Locked=false;q.LockedOnto=nil;q.LockedOntoName=nil;own.state=nil;return true end
     return own
 end
+function A.NewReceipt(ball,now)
+    return {Tool=ball.tool,Model=ball.model,Handle=ball.tool:FindFirstChild('Handle'),At=now,State='API_ACCEPTED_UNCONFIRMED'}
+end
+function A.ObserveReceipt(r,now)
+    if r.State~='API_ACCEPTED_UNCONFIRMED' then return r.State end
+    if r.ManualInput then r.State='MANUAL_INPUT_AFTER_REQUEST; AUTO_LAUNCH_UNCONFIRMED';return r.State end
+    local handle=r.Handle
+    local carrier=handle and handle.Parent
+    local carried=false
+    for _=1,16 do
+        if not carrier or carrier==workspace then break end
+        if carrier:IsA('Model') and carrier:FindFirstChildOfClass('Humanoid') then carried=true;break end
+        carrier=carrier.Parent
+    end
+    if not carried and handle and handle:IsDescendantOf(workspace) and not handle:IsDescendantOf(r.Model)
+        and handle.AssemblyLinearVelocity.Magnitude>=5 and now-r.At<=1.5 then
+        r.State='AUTO_LAUNCH_OBSERVED'
+    elseif now-r.At>=1.5 then
+        r.State=r.Tool:IsDescendantOf(r.Model) and 'AUTO_REQUEST_NOT_LAUNCHED; BALL_STILL_HELD' or 'BALL_LEFT_HAND; AUTO_LAUNCH_UNCONFIRMED'
+    end
+    return r.State
+end
 function A.Packet(shot,practice)
     if type(shot)~='table' then return nil,'INVALID_SHOT' end
     local origin,velocity,power=shot.origin or shot.Origin,shot.velocity or shot.Velocity,shot.power or shot.Power
@@ -749,14 +795,14 @@ end)()
 -- No closure discovery, getter replacement or third-party state writes.
 -- Catch windows and current server acceptance remain unverified in Roblox.
 local context = ... or {}
-local VERSION, KEY = 'PELICAN_FF3_V28', 'PELICAN_FF3_AUTO_QB'
+local VERSION, KEY = 'PELICAN_FF3_V29', 'PELICAN_FF3_AUTO_QB'
 local CFG = {Interval=.12, DiscoveryInterval=2, MaxRoster=64,
     Gravity=28,
     ThrowMargin=6, ThrowLane=4, Settle=0, MinPlayAge=0, MinDownfieldYards=6,
     MinMoveSpeed=2, MinMotionAge=.65, MotionWindow=.8, MinMotionTravel=2.4, FieldDiscoverySeconds=20, PlanCalls=6, PlanSeconds=.008, CacheAge=.36, SafeGap=.4, ReceiverSwitchYards=5}
 local Players, Run, Input = game:GetService('Players'), game:GetService('RunService'), game:GetService('UserInputService')
 local me = Players.LocalPlayer
-if not me or game.PlaceId ~= 82866880824588 then error('PELICAN V28 requires the observed FF3 live place') end
+if not me or game.PlaceId ~= 82866880824588 then error('PELICAN V29 requires the observed FF3 live place') end
 local env = type(getgenv)=='function' and getgenv() or _G
 local prior = env[KEY]
 if prior and (type(prior.Stop)~='function' or prior.Stop('REPLACED')~=true) then error('PELICAN: previous Auto QB cleanup failed') end
@@ -781,6 +827,8 @@ end
 local controller = {Version=VERSION, IsStopped=false}
 local connections, events, counts, samples = {}, {}, {}, {}
 local profile, lease, choice, pending, gui, status, autoButton, throwButton, copyButton
+local lastAutoAttempt
+controller.Feedback={Rating='NONE',Status='NO_THROW_TO_RATE'}
 local receiverButton, receiverMenu, renderReceivers, awayButton, riskButton
 local blacklist=env.PELICAN_FF3_WR_BLACKLIST
 if type(blacklist)~='table' or getmetatable(blacklist)~=nil then blacklist={}; env.PELICAN_FF3_WR_BLACKLIST=blacklist end
@@ -1001,18 +1049,17 @@ controller.angle={enabled=ff3Options.AdaptiveAngle~=false and env.PELICAN_FF3_AD
 if ff3Options.AdaptiveAngle~=nil then controller.angle.enabled=ff3Options.AdaptiveAngle end
 env.PELICAN_FF3_ADAPTIVE_ANGLE=controller.angle.enabled
 -- Explicit application risk policies, not calibrated game catch windows.
-local riskPolicy={profiles={SAFE={margin=6,lane=4},
-    MOD={margin=2,lane=CFG.ThrowLane,race=.08,lateral=3,turn=.25,arrivalSlack=.05},
+local riskPolicy={profiles={MOD={margin=2,lane=CFG.ThrowLane,race=.08,lateral=3,turn=.25,arrivalSlack=.05},
     TRUST={margin=-2,lane=-4,race=-.02,lateral=6,turn=.5,arrivalSlack=.1}}}
 -- Deliberate contest policy, not a measured FF3 catch radius/probability.
 riskPolicy.burn={gap=4,contestFraction=.25,contestSeconds=.25}
 function riskPolicy.normalize(value)
     if type(value)~='string' then return end
-    value=value:upper();if value=='MODERATE' then value='MOD' end
+    value=value:upper();if value=='MODERATE' or value=='SAFE' then value='MOD' end
     return riskPolicy.profiles[value] and value or nil
 end
-riskPolicy.mode=riskPolicy.normalize(ff3Options.RiskMode or (riskPolicy.normalize(env.PELICAN_FF3_RISK_MODE) or 'SAFE'))
-assert(riskPolicy.mode,'FF3.RiskMode must be SAFE, MOD or TRUST')
+riskPolicy.mode=riskPolicy.normalize(ff3Options.RiskMode or (riskPolicy.normalize(env.PELICAN_FF3_RISK_MODE) or 'MOD'))
+assert(riskPolicy.mode,'FF3.RiskMode must be MOD or TRUST')
 env.PELICAN_FF3_RISK_MODE=riskPolicy.mode
 local closeBullet=ff3Options.CloseBullet
 if closeBullet==nil then closeBullet={} end
@@ -1111,7 +1158,7 @@ controller.history=(function()
         if not h.enabled or not started or ended or not kinds[kind] then return end
         data.Revision=data.Revision+1
         local record={Id=data.Writer..':'..data.Revision,Seq=data.Revision,Run=runId,Session=sessionId,Kind=kind,
-            Release='ff3-v27-independent',Place=game.PlaceId,At=os.time(),Clock=os.clock(),Payload=safe(payload or {},0,{n=0}) or {}}
+            Release='ff3-v29-launch-validation',Place=game.PlaceId,At=os.time(),Clock=os.clock(),Payload=safe(payload or {},0,{n=0}) or {}}
         data.Records[#data.Records+1]=record;trim();h.dirty=true
         if kind=='run_start' then total('Runs') elseif kind=='throw' then
             total('Requests');total(record.Payload.Api=='API_ACCEPTED_UNCONFIRMED' and 'Accepted' or 'Ambiguous')
@@ -1142,6 +1189,13 @@ controller.history=(function()
         if not started or ended then return false end
         for _,record in ipairs(data.Records) do if record.Id==id and record.Kind=='throw' then
             record.Payload.Observation=safe(value,0,{n=0});data.Revision=data.Revision+1;h.dirty=true;return true
+        end end
+        return false
+    end
+    function h.AttachFeedback(id,value)
+        if not started or ended then return false end
+        for _,record in ipairs(data.Records) do if record.Id==id and record.Kind=='throw' then
+            record.Payload.UserFeedback=safe(value,0,{n=0});data.Revision=data.Revision+1;h.dirty=true;return true
         end end
         return false
     end
@@ -1497,6 +1551,27 @@ controller.history=(function()
     return h
 end)()
 -- END RETAINED HISTORY
+function controller.MarkThrow(rating)
+    if stopped or (rating~='MISS' and rating~='BAD_THROW') then return false end
+    if not lastAutoAttempt then
+        local records=controller.history.Records()
+        for i=#records,1,-1 do
+            local record=records[i]
+            if record.Kind=='throw' and record.Session==controller.history.SessionKey() and record.Payload.Source=='AUTO_QB' then
+                lastAutoAttempt={throwId=record.Id,target=record.Payload.Receiver and record.Payload.Receiver.Id or 'RECORDED_AUTO'}
+                break
+            end
+        end
+    end
+    if not lastAutoAttempt then controller.Feedback.Status='NO_THROW_TO_RATE';return false end
+    local value={Rating=rating,At=os.time(),Source='USER_REPORTED',Target=lastAutoAttempt.target,
+        LaunchStatus=lastAutoAttempt.receipt and lastAutoAttempt.receipt.State or 'UNOBSERVED'}
+    lastAutoAttempt.feedback=value
+    local saved=lastAutoAttempt.throwId and controller.history.AttachFeedback(lastAutoAttempt.throwId,value)
+    controller.Feedback={Rating=rating,Status=saved and 'SAVED_TO_HISTORY' or 'SESSION_ONLY',Target=value.Target,ThrowId=lastAutoAttempt.throwId}
+    log('USER_FEEDBACK',rating..' '..value.Target)
+    return true
+end
 
 local function closePower(player,quick)
     if not touch.enabled then return end
@@ -2114,6 +2189,7 @@ function controller.GetReport()
     local selectedRisk=riskPolicy.profiles[riskPolicy.mode]
     local rows={VERSION,'PLACE|'..tostring(game.PlaceId),'STATE|'..(stopped and 'STOPPED' or 'RUNNING'),
         'GATE|'..gate,'AUTO|'..tostring(auto),'THROW|'..tostring(throwing),'RISK_MODE|'..riskPolicy.mode,'PASS_PLAN|'..controller.passPlan.mode,
+        'USER_FEEDBACK|'..controller.Feedback.Rating,'USER_FEEDBACK_STATUS|'..controller.Feedback.Status,
         'RECEIVER_FILTER|'..controller.receiverFilter.mode,'FRIEND_LOOKUP_STATUS|'..controller.receiverFilter.status,'FRIEND_LOOKUP_METHOD|'..(controller.receiverFilter.method or 'NOT_USED'),'FRIEND_LOOKUP_CALLS|'..controller.receiverFilter.checks,
         'PLAY_PROFILE|'..controller.league.mode,'PLAY_PROFILE_REQUEST|'..controller.league.requested,'PLAY_PROFILE_SOURCE|'..controller.league.source,
         'VIP_HINT_SEEN|'..tostring(controller.league.vipSeen),'VIP_POLICY|VISIBLE_EXACT_TOP_HUD_HINT; PRIVATE_SERVER_NOT_PROOF_OF_LEAGUE; EXPLICIT_PROFILE_OVERRIDES',
@@ -2161,8 +2237,8 @@ function controller.GetReport()
         'FIELD_WAIT_POLICY|READY_QB_POSSESSION_ONLY; NO_PREGAME_STARTUP_COUNTDOWN',
         'FIELD_WAIT_ARMED|'..tostring(fieldWaitSince~=nil),
         'FIELD_WAIT_ACTIVE_SECONDS|'..string.format('%.2f',fieldWaitSeconds),
-        'ENGINE_MODE_OWNERSHIP|PROTECTED_SOLVE_ONLY; YUNA_AUTO_RESTORED_BETWEEN_CALLS',
-        'RELEASE_VERSION|ff3-v27-independent','MODE_SCOPE_ACTIVE|'..tostring(modeTransaction~=nil),
+        'ENGINE_MODE_OWNERSHIP|PROTECTED_SOLVE_ONLY; PELICAN_SETTINGS_RESTORED_BETWEEN_CALLS',
+        'RELEASE_VERSION|ff3-v29-launch-validation','MODE_SCOPE_ACTIVE|'..tostring(modeTransaction~=nil),
         'MAG_TRIAL|'..tostring(controller.mag.enabled),'MAG_EXTRA_Y|'..tostring(controller.mag.extraY),
         'MAG_STATUS|'..controller.mag.status,
         'ADAPTIVE_ANGLE|'..tostring(controller.angle.enabled),'ADAPTIVE_ANGLE_STATUS|'..controller.angle.status,
@@ -2170,7 +2246,7 @@ function controller.GetReport()
         'ANGLE_POLICY|COVERAGE_DERIVED_ENGINE_DIME_JUMP; FOUR_BOUNDED_ESTIMATES; NO_EXTRA_ENGINE_SOLVES; FIT_BULLET_LOW_BRANCH_UNCHANGED; ENGINE_OUTPUT_AND_SAFETY_RECHECK_REQUIRED',
         'MAG_POLICY|OPT_IN_RAISED_DIME; VERIFIED_FRIEND_OR_MANUAL_TRUST; BLOCK_OVERRIDES_TRUST; STRICT_COVERAGE; ORDINARY_SAFE_THROWS_PREFERRED; ANGLE_REQUIRED_HEIGHT_UNCALIBRATED',
         'JUMP_BULLET|'..tostring(controller.jumpBullet.enabled),'JUMP_BULLET_POLICY|OPT_IN_TRIAL; ENGINE_LOW_ARC_95; BULLET_X_FIT_Y; UNCONDITIONAL_JUMP_BRANCH_LIFT; CATCH_WINDOW_UNCALIBRATED',
-        'BULLET_RISK_POLICY|SAFE_MOD_STRICT; TRUST_ORDINARY_TRAILING_CORNER_BURN_EXCEPTION; CUSTOM_JUMP_STRICT',
+        'BULLET_RISK_POLICY|MOD_STRICT; TRUST_ORDINARY_TRAILING_CORNER_BURN_EXCEPTION; CUSTOM_JUMP_STRICT',
         'TRUST_BURN_POLICY|ORDINARY_BULLET_DIME; CURRENT_AND_PROJECTED_GAP_4; NO_OVER_TOP; EARLY_PATH_CLEAR; FINAL_CONTEST_ALLOWED',
         'TRUST_BURN_CONTEST_FRACTION|'..riskPolicy.burn.contestFraction,'TRUST_BURN_MAX_CONTEST_SECONDS|'..riskPolicy.burn.contestSeconds,
         'SAFETY_READS|'..tostring(controller.safety.enabled),'SAFETY_POLICY|HIGH_HOLDING_BULLET_ONLY; FLOATING_AUTO_ARC; DROPPING_SLANT_CHEST_THREAT_CONDITIONAL_JUMP; FASTEST_ALLOWED_FLIGHT; OVERLAP_MODEL_UNCALIBRATED',
@@ -2186,7 +2262,7 @@ function controller.GetReport()
         'ENGINE_ENDPOINT_POLICY|HORIZONTAL_NUMERIC_TOLERANCE_MAX(0.05,RANGE*0.0001); ACTUAL_ARRIVAL_STILL_GRADED',
         'DEFENDER_MODEL|SPEED_BOUNDED_PURSUIT; INHERITED_UNCALIBRATED_REACH',
         'SAFE_OPEN_SECONDS|'..CFG.Settle,'MODEL_MAX_FLIGHT_SECONDS|ENGINE_TRAJECTORY_ABOVE_FIELD','MODEL_MAX_RANGE_STUDS|ENGINE_SOLVER_AND_FIELD_BOUNDS',
-        'RISK_POLICY|SAFE=STRICT; MOD=COMFORTABLE_NON_BULLET_BURN_RACE; TRUST=TIGHTER_RACE_OR_TRAILING_CORNER_BURN; EARLY_DIRECT_PATH_AND_PREVENT_BLOCKED',
+        'RISK_POLICY|MOD=COMFORTABLE_NON_BULLET_BURN_RACE; TRUST=TIGHTER_RACE_OR_TRAILING_CORNER_BURN; EARLY_DIRECT_PATH_AND_PREVENT_BLOCKED',
         'RISK_LIMITS|margin='..selectedRisk.margin..' lane='..selectedRisk.lane..' race='..tostring(selectedRisk.race)..' lateral='..tostring(selectedRisk.lateral)..' turn='..tostring(selectedRisk.turn),
         'MAX_HEARTBEAT_SECONDS|'..string.format('%.6f',maxHeartbeat),'MAX_ENGINE_CALLS_FRAME|'..maxFrameCalls,
         'CLOSE_BULLET_POLICY|ADAPTIVE_GENTLE_AND_WINDOW_ENGINE_LOW_ARC; LOWEST_STRICT_SAFE_POWER; NO_YELLOW_DEPENDENCY',
@@ -2257,6 +2333,8 @@ function controller.GetReport()
     for _,candidate in ipairs(candidateEvidence) do rows[#rows+1]='CURRENT_COMPARISON|'..candidate end
     if pending then
         rows[#rows+1]='LAST_REQUEST|'..pending.target..' '..pending.mode..' '..pending.outcome
+        rows[#rows+1]='REQUEST_LAUNCH_STATUS|'..(pending.receipt and pending.receipt.State or 'UNOBSERVED')
+        rows[#rows+1]='REQUEST_END_REASON|'..(pending.endReason or 'NONE')
         rows[#rows+1]='LAST_ACTION_SOURCE|'..(pending.source or 'UNKNOWN')
     end
     local blocked={}; for k,v in pairs(blacklist) do if v then blocked[#blocked+1]=k end end; table.sort(blocked)
@@ -2553,6 +2631,7 @@ local function observePossession(now)
         manualTool=tool
         if tool then manualConnection=tool.Activated:Connect(function()
             if stopped then return end
+            if pending and pending.receipt and pending.tool==tool then pending.receipt.ManualInput=true end
             controller.manualInput.untilAt=os.clock()+.35
             if possession.wasReady and possession.tool==tool then usedTools[tool]=possession.epoch end
             releaseChoice()
@@ -2571,7 +2650,8 @@ local function observePossession(now)
     else
         if pending and possession.wasReady then
             controller.history.Append('possession_end',{Epoch=possession.epoch,Source=pending.source,Catch='UNKNOWN'})
-            pending.outcome='POSSESSION_ENDED; THROW_NOT_VERIFIED'
+            pending.endReason='POSSESSION_ENDED'
+            if not pending.receipt then pending.outcome='POSSESSION_ENDED; THROW_NOT_VERIFIED' end
         end
         possession.wasReady=false
         if controller.league.ClearScreen then controller.league.ClearScreen('POSSESSION_ENDED') end
@@ -3214,7 +3294,7 @@ local function risk(shot,receiver,defenders)
         local clearance=baseClearance-(enhanced and speed*pingBudget or 0)
         local eta=speed>0 and math.max(0,distance-(4.5+d.turn*3))/speed or (distance<=4.5+d.turn*3 and 0 or math.huge)
         firstDB=math.min(firstDB,eta)
-        local basePath,directPath,earlyDirect=lane(shot,d,false,riskPolicy.mode~='SAFE',riskPolicy.BurnEarlyUntil(shot,receiver,d))
+        local basePath,directPath,earlyDirect=lane(shot,d,false,true,riskPolicy.BurnEarlyUntil(shot,receiver,d))
         if directPath then directLane=math.min(directLane,directPath-(enhanced and speed*pingBudget or 0)) end
         if clearance<margin then margin=clearance;shot.marginDB=d.name;shot.marginActor=d end
         local pathClearance=basePath-(enhanced and speed*pingBudget or 0)
@@ -3268,7 +3348,7 @@ local function risk(shot,receiver,defenders)
     shot.wideMargin,shot.wideLane=wideMargin,wideLane
     shot.powerAllowed=touch.fullAllowed(shot)
     if shot.mode=='Fit' then shot.fitAllowed=false end
-    if riskPolicy.mode~='SAFE' then
+    do
         local speed=runSpeed(receiver)
         shot.receiverETA=speed>0 and math.max(0,flat(shot.arrival-receiver.p).Magnitude-4.5)/speed or math.huge
         shot.raceAdvantage=firstDB-shot.receiverETA;shot.directLane=directLane
@@ -3370,7 +3450,7 @@ local function throwable(shot)
     -- Risk modes govern a qualified catch window, including a crosser or a
     -- comeback. Forward-route classification must not veto an otherwise valid
     -- window. Bullet/covered Jump/Mag retain the strict branches above.
-    return riskPolicy.mode~='SAFE' and shot.mode~='Bullet' and not shot.softBullet and not shot.safetyOverTop
+    return shot.mode~='Bullet' and not shot.softBullet and not shot.safetyOverTop
         and shot.margin>=p.margin and shot.lane>=p.lane and (shot.directLane or -math.huge)>0
         and (shot.raceAdvantage or -math.huge)>=p.race and (shot.receiverETA or math.huge)<=shot.time+p.arrivalSlack
         and (shot.routeLateral or math.huge)<=p.lateral and (shot.receiverTurn or 1)<=p.turn
@@ -4774,7 +4854,8 @@ local function releaseNow(ball,selected,defenders,now)
     -- Readable live InputBegan request, exactly: Vector3.new(70000000) is X only.
     -- No retry: FireServer acceptance does not confirm a throw or server state.
     usedTools[ball.tool]=possession.epoch; attempts=attempts+1
-    pending={tool=ball.tool,model=ball.model,target=selected.player.Name,mode=shot.mode,at=now,outcome='REQUESTING',source='AUTO_QB'}
+    pending={tool=ball.tool,model=ball.model,target=selected.player.Name,mode=shot.mode,at=now,outcome='REQUESTING',source='AUTO_QB',receipt=PelicanFF3.NewReceipt(ball,now)}
+    lastAutoAttempt=pending
     classify(shot,selected.sample,defenders)
     local evidence=string.format('%s %s %s t=%.3f power=%.2f arrival=%.2f,%.2f,%.2f margin=%.2f lane=%.2f residual=%.2f',
         selected.player.Name,(shot.variant or shot.mode),shot.window,shot.time,shot.power,shot.arrival.X,shot.arrival.Y,shot.arrival.Z,
@@ -4808,6 +4889,7 @@ local function releaseNow(ball,selected,defenders,now)
         local packet,why=PelicanFF3.Packet(shot,false);assert(packet,why);ball.remote:FireServer(table.unpack(packet,1,5))
     end)
     local throwId=controller.history.Shot(shot,selected.player,selected.sample,ok and 'API_ACCEPTED_UNCONFIRMED' or 'AMBIGUOUS_NO_RETRY','AUTO_QB',defenders)
+    pending.throwId=throwId
     if ok then
         local observed,why=pcall(controller.receiverEvidence.Begin,ball,selected.player,shot,throwId)
         if not observed then controller.receiverEvidence.Disable('CAPTURE_START_ERROR_DISABLED');log('RECEIVER_OBSERVER_ERROR',why) end
@@ -4961,6 +5043,9 @@ local function tick(now,cachedOnly)
         -- A later authoritative play transition or actual change of equipped
         -- ball/character permits a new attempt, including reuse of the same Tool.
         observePossession(now)
+        if pending and pending.receipt then
+            pending.outcome=PelicanFF3.ObserveReceipt(pending.receipt,now)
+        end
         local ball,why=ready()
         if not ball then resetFieldWait(); releaseChoice(); setGate(why); return end
         if not refreshNativeInputs() then resetFieldWait(); releaseChoice(); setGate('ENGINE_LEAD_CHANGED'); return end
@@ -4973,7 +5058,8 @@ local function tick(now,cachedOnly)
         if pending and usedTools[ball.tool]==possession.epoch then
             resetFieldWait()
             setGate(pending.outcome=='ENGINE_MANUAL_THROW_UNCONFIRMED' and pending.outcome
-                or pending.outcome=='AMBIGUOUS_NO_RETRY' and 'REQUEST_AMBIGUOUS_NO_RETRY' or 'REQUEST_SENT_UNCONFIRMED')
+                or pending.outcome=='AMBIGUOUS_NO_RETRY' and 'REQUEST_AMBIGUOUS_NO_RETRY'
+                or pending.receipt and pending.receipt.State or 'REQUEST_SENT_UNCONFIRMED')
             -- Do not keep a lock invisibly after a rejected/unknown request.
             if now-pending.at>1 then releaseChoice() end
             return
@@ -5128,7 +5214,7 @@ local function button(text,x,width,y)
 end
 local nativeUI
 local built,buildError=pcall(function()
-    gui=Instance.new('ScreenGui'); gui.Name='PELICAN_FF3_AUTO_QB_V26'; gui.ResetOnSpawn=false; gui.DisplayOrder=1000; gui.Parent=pg
+    gui=Instance.new('ScreenGui'); gui.Name=VERSION; gui.ResetOnSpawn=false; gui.DisplayOrder=1000; gui.Parent=pg
     status=button('PELICAN READY',-166,138)
     assistance.guideUI=Instance.new('Frame');assistance.guideUI.Name='RunGuide';assistance.guideUI.Size=UDim2.new(1,0,1,0)
     assistance.guideUI.Position=UDim2.fromOffset(0,0);assistance.guideUI.BackgroundTransparency=1;assistance.guideUI.Visible=false
@@ -5147,6 +5233,10 @@ local built,buildError=pcall(function()
     autoButton=button('AUTO ON',-166,58,87); throwButton=button('THR ON',-105,51,87); copyButton=button('COPY',-51,47,87)
     receiverButton=button('WR LIST',-166,106,112); receiverButton.Name='Receivers'
     riskButton=button(riskPolicy.mode,-58,54,112);riskButton.Name='RiskMode'
+    local missButton=button('MISS',-166,90,137);missButton.Name='MissFeedback'
+    local badButton=button('BAD THROW',-70,90,137);badButton.Name='BadThrowFeedback'
+    connect(missButton.Activated,function() missButton.Text=controller.MarkThrow('MISS') and 'MISS SAVED' or 'NO AUTO THROW' end)
+    connect(badButton.Activated,function() badButton.Text=controller.MarkThrow('BAD_THROW') and 'BAD THROW SAVED' or 'NO AUTO THROW' end)
     controller.comeback.button=button(controller.comeback.enabled and 'CB ON' or 'CB OFF',-226,54,87)
     controller.comeback.button.Name='ComebackChat';controller.comeback.button.Visible=false
     connect(controller.comeback.button.Activated,function() controller.SetComebackChat(not controller.comeback.enabled) end)
@@ -5189,7 +5279,7 @@ local built,buildError=pcall(function()
         else controller.SetJumpBullet(not controller.jumpBullet.enabled) end
     end)
     connect(riskButton.Activated,function()
-        controller.SetRiskMode(riskPolicy.mode=='SAFE' and 'MOD' or riskPolicy.mode=='MOD' and 'TRUST' or 'SAFE')
+        controller.SetRiskMode(riskPolicy.mode=='MOD' and 'TRUST' or 'MOD')
     end)
     awayButton=button('AWAY',-226,54,62);awayButton.Name='ThrowAway'
     connect(awayButton.Activated,controller.ThrowAway)
@@ -5331,6 +5421,7 @@ local built,buildError=pcall(function()
     connect(Input.InputBegan,function(input,processed)
         if processed or Input:GetFocusedTextBox() then return end
         if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch or input.KeyCode==Enum.KeyCode.ButtonR2 then
+            if pending and pending.receipt then pending.receipt.ManualInput=true end
             controller.manualInput.untilAt=os.clock()+.35
             releaseChoice()
         end
@@ -5368,5 +5459,5 @@ local built,buildError=pcall(function()
     end)
 end)
 if not built then controller.Stop('STARTUP_ERROR'); error(buildError) end
-log('START','SAFE/MOD/TRUST; '..(controller.jumpTiming.delay>0 and 'short observed-takeoff offset' or 'jump and immediate release')..'; animation after request; optional team comeback; Goal blue LOS')
+log('START','MOD/TRUST; '..(controller.jumpTiming.delay>0 and 'short observed-takeoff offset' or 'jump and immediate release')..'; animation after request; optional team comeback; Goal blue LOS')
 return controller

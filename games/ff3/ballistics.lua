@@ -221,4 +221,23 @@ function B.LegacySolve(r)
     if not valid(shot.Arrival) then return nil,'LEGACY_NONFINITE_RESULT' end
     return shot
 end
+-- Preserve legacy mode/lead rules, but solve the final moving-target/launch
+-- coupling consistently. The raw reference above remains available for audits.
+function B.LegacyValidated(r)
+    local raw,why=B.LegacySolve(r)
+    if not raw and why~='LEGACY_UNREACHABLE' then return nil,why end
+    local request={};for k,v in pairs(r) do request[k]=v end
+    local delta=(r.TargetRoot or r.Target)-(r.Root or r.Head)
+    local away=r.Velocity.Magnitude>1e-8 and delta.Magnitude>1e-8 and r.Velocity.Unit:Dot(delta.Unit)>.7
+    if not away and r.Mode~='Jump' and r.MouseAim~=true then request.LeadY=0 end
+    if r.Mode=='Bullet' or r.Mode=='Fit' then request.ManualType='Power';request.Power=95
+    elseif r.ManualType~='Angle' and raw then request.Power=raw.Power end
+    if r.PreferHighArc then return nil,'LEGACY_HIGH_ARC_CORRECTION_UNSUPPORTED' end
+    local shot,reason=B.Solve(request)
+    if not shot then return nil,reason end
+    shot.Formula='LegacyValidated';shot.LegacyRawResidual=raw and raw.Residual or nil
+    shot.LegacyRawReason=why or 'NONE'
+    shot.LegacyCorrection=not raw or (shot.Arrival-raw.Arrival).Magnitude>.001 or math.abs(shot.Time-raw.Time)>.00001
+    return shot
+end
 return B

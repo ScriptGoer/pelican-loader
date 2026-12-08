@@ -202,7 +202,7 @@ end
 test('maintained legacy live entry delegates to the independent controller',function()
     local s,me,wr,tool,remote,packets=scene()
     local c=assert(loadstring(Sources['games/ff3/live.lua']))({SourceMode='BUNDLED',Sources=Sources,UI={Persist=false},FF3Options={History={Enabled=false},Engine={Persist=false}}})
-    assert(c.Version=='PELICAN_FF3_V28');contains(c.GetReport(),'YUNA_DEPENDENCY|NONE')
+    assert(c.Version=='PELICAN_FF3_V29');contains(c.GetReport(),'YUNA_DEPENDENCY|NONE')
     assert(#game.Fetches==0 and #packets==0 and c.Stop('TEST') and Mock.connections()==0)
 end)
 local function advance(s,seconds)
@@ -293,4 +293,102 @@ end)
 test('equipped-ball success has no stale wait reason',function()
     local s,me=scene();local a=Adapter.New({FF3Options={Engine={Persist=false}}},me,Ballistics)
     local ball,why=a.ReadBall();assert(ball and why==nil);a.Stop()
+end)
+test('validated legacy output fixes recorded-style endpoint rejection without widening tolerance',function()
+    setup('Desktop');local count=0
+    for _,case in ipairs(LegacyCases) do
+        local r=request({Target=Vector3.new(0,6,case.Distance),Velocity=Vector3.new(case.VX,0,case.VZ),Power=85,Angle=45,Ping=.08,
+            Mode=case.Mode,ManualType=case.ManualType,LeadX=case.LeadX,LeadY=case.LeadY,AutoCorrect=case.AutoCorrect})
+        local shot=Ballistics.LegacyValidated(r)
+        if shot then
+            local direction=r.Target-r.Head
+            local away=r.Velocity.Magnitude>0 and r.Velocity.Unit:Dot(direction.Unit)>.7
+            local y=(away or r.Mode=='Jump') and r.LeadY or 0
+            local lead=r.Velocity.Magnitude>0 and r.Velocity.Unit*r.LeadX or Vector3.zero
+            local wanted=r.Target+r.Velocity*(shot.Time+r.Ping)+lead+Vector3.new(0,y,0)
+            assert((shot.Arrival-wanted).Magnitude<.001 and shot.Power<=95)
+            count=count+1
+        end
+    end
+    assert(count>=240,'Unexpected regression in reachable corrected cases: '..count)
+    print('LEGACY_VALIDATED '..count..' corrected reference cases within 0.001 studs')
+end)
+for _,mode in ipairs({'Desktop','Mobile'}) do
+    test(mode..' MOD/TRUST are the only risk choices and old SAFE preferences migrate',function()
+        local s=scene();s.env.PELICAN_FF3_RISK_MODE='SAFE'
+        if mode=='Mobile' then s.input.GetPlatform=function() return Enum.Platform.IOS end;s.input.TouchEnabled=true end
+        local c=assert(loadstring(Sources['games/ff3/auto_qb.lua']))({UI={Persist=false},FF3Options={History=false,Engine={Persist=false}}})
+        contains(c.GetReport(),'RISK_MODE|MOD');assert(c.SetRiskMode('SAFE'));contains(c.GetReport(),'RISK_MODE|MOD')
+        local button
+        for _,o in ipairs(c.UI.Window.Parent:GetDescendants()) do if o.Name=='RiskMode' then button=o end end
+        assert(button);button.Activated:Fire();contains(c.GetReport(),'RISK_MODE|TRUST')
+        button.Activated:Fire();contains(c.GetReport(),'RISK_MODE|MOD')
+        assert(c.Stop('TEST') and Mock.connections()==0)
+    end)
+end
+test('a locally accepted request is explicitly reported not launched when the ball stays held',function()
+    local s,me,wr,tool=scene();local r=Adapter.NewReceipt({tool=tool,model=me.Character},10)
+    assert(Adapter.ObserveReceipt(r,10.5)=='API_ACCEPTED_UNCONFIRMED')
+    contains(Adapter.ObserveReceipt(r,11.6),'BALL_STILL_HELD')
+    r.ManualInput=true;assert(Adapter.ObserveReceipt(r,12)==r.State)
+end)
+test('launch confirmation requires the exact held handle leaving the original character',function()
+    local s,me,wr,tool=scene();local r=Adapter.NewReceipt({tool=tool,model=me.Character},10)
+    tool.Parent=workspace;tool:FindFirstChild('Handle').AssemblyLinearVelocity=Vector3.new(0,0,80)
+    assert(Adapter.ObserveReceipt(r,10.2)=='AUTO_LAUNCH_OBSERVED')
+end)
+test('a later manual throw cannot confirm an automatic launch',function()
+    local s,me,wr,tool=scene();local r=Adapter.NewReceipt({tool=tool,model=me.Character},10)
+    r.ManualInput=true;tool.Parent=workspace;tool:FindFirstChild('Handle').AssemblyLinearVelocity=Vector3.new(0,0,80)
+    contains(Adapter.ObserveReceipt(r,10.2),'AUTO_LAUNCH_UNCONFIRMED')
+end)
+test('another player carrying the exact ball does not establish a free launch',function()
+    local s,me,wr,tool=scene();local r=Adapter.NewReceipt({tool=tool,model=me.Character},10)
+    tool.Parent=wr.Character;tool:FindFirstChild('Handle').AssemblyLinearVelocity=Vector3.new(0,0,20)
+    assert(Adapter.ObserveReceipt(r,10.2)=='API_ACCEPTED_UNCONFIRMED')
+    contains(Adapter.ObserveReceipt(r,11.6),'AUTO_LAUNCH_UNCONFIRMED')
+end)
+test('all actual Legacy main preview variants pass unchanged strict endpoint checks',function()
+    local s,me,wr=scene()
+    local c=assert(loadstring(Sources['games/ff3/auto_qb.lua']))({UI={Persist=false},FF3Options={AdaptiveAngle=false,History=false,Engine={Persist=false,Formula='Legacy'}}})
+    for _,mode in ipairs({'Bullet','Fit','Dime','CoverageJump'}) do
+        local shot,why=c.PreviewReceiver(wr,mode);assert(shot,mode..': '..tostring(why))
+    end
+    assert(c.Stop('TEST') and Mock.connections()==0)
+end)
+test('MISS and BAD THROW feedback controls are visible and reject an absent attempt',function()
+    for _,mode in ipairs({'Desktop','Mobile'}) do
+        local s=scene()
+        if mode=='Mobile' then s.input.GetPlatform=function() return Enum.Platform.IOS end;s.input.TouchEnabled=true end
+        local c=assert(loadstring(Sources['games/ff3/auto_qb.lua']))({UI={Persist=false},FF3Options={History=false,Engine={Persist=false}}})
+        local buttons={}
+        for _,o in ipairs(c.UI.Window.Parent:GetDescendants()) do
+            if o.Name=='MissFeedback' or o.Name=='BadThrowFeedback' then assert(o.Visible);buttons[#buttons+1]=o end
+        end
+        assert(#buttons==2 and not c.MarkThrow('MISS'))
+        buttons[1].Activated:Fire();contains(buttons[1].Text,'NO AUTO THROW')
+        assert(c.Stop('TEST') and Mock.connections()==0)
+    end
+end)
+test('user feedback persists separately from observations and catch outcomes',function()
+    local s=scene()
+    local c=assert(loadstring(Sources['games/ff3/auto_qb.lua']))({UI={Persist=false},FF3Options={Engine={Persist=false}}})
+    local id=c.history.Append('throw',{Source='AUTO_QB',Catch='UNKNOWN',Api='API_ACCEPTED_UNCONFIRMED'})
+    assert(id and c.history.AttachObservation(id,{ObservedOutcome='UNKNOWN'}))
+    assert(c.history.AttachFeedback(id,{Rating='MISS',Source='USER_REPORTED'}))
+    local found
+    for _,r in ipairs(c.history.Records()) do if r.Id==id then found=r end end
+    assert(found.Payload.UserFeedback.Rating=='MISS' and found.Payload.Catch=='UNKNOWN' and found.Payload.Observation.ObservedOutcome=='UNKNOWN')
+    assert(c.history.AttachFeedback(id,{Rating='BAD_THROW',Source='USER_REPORTED'}))
+    assert(found.Payload.UserFeedback.Rating=='BAD_THROW');assert(c.Stop('TEST') and Mock.connections()==0)
+end)
+test('feedback buttons annotate the latest recorded automatic attempt in the current session',function()
+    local s=scene()
+    local c=assert(loadstring(Sources['games/ff3/auto_qb.lua']))({UI={Persist=false},FF3Options={Engine={Persist=false}}})
+    local id=c.history.Append('throw',{Source='AUTO_QB',Catch='UNKNOWN',Api='API_ACCEPTED_UNCONFIRMED'})
+    local button
+    for _,o in ipairs(c.UI.Window.Parent:GetDescendants()) do if o.Name=='BadThrowFeedback' then button=o end end
+    button.Activated:Fire();contains(button.Text,'SAVED');contains(c.GetReport(),'USER_FEEDBACK|BAD_THROW')
+    assert(c.Feedback.ThrowId==id and c.Feedback.Status=='SAVED_TO_HISTORY')
+    assert(c.Stop('TEST') and Mock.connections()==0)
 end)

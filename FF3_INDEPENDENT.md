@@ -1,6 +1,11 @@
-# FF3 V28: independent Pelican engine
+# FF3 V29: independent Pelican engine
 
-V28 is published on `main` through merged PRs #2 and #3. Use the normal
+**Current release: V29.** See [the auto-throw correction](FF3_V29_AUTOTHROW_FIX.md)
+for MOD/TRUST-only controls, validated Legacy output, launch receipts and restored
+MISS / BAD THROW buttons. V28 numerical-output notes below are historical where
+superseded. The current suite passes 137 tests and compiles 23 release chunks.
+
+V29 is published on `main` through merged PRs #2 and #3. Use the normal
 `main/loader.lua` loadstring. Stop/reexecute an already-running V26 instance:
 repository updates do not replace a controller already loaded in memory. The
 review branch `ff3-independent-v27` remains available for history. This release
