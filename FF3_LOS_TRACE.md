@@ -1,5 +1,7 @@
 # Historical focused FF3 LOS trace
 
+This historical diagnostic also has a maintained [desktop/mobile interface](PLATFORM_SUPPORT.md) in `main/diagnostics/ff3_los_trace.lua`. The immutable loadstring below intentionally preserves the original interface and field-only behavior.
+
 This V1 diagnostic is preserved from V15.4.1. The later supplied V15.4 gameplay report records completed discovery and 15 requests; the user reports working Auto QB. V16 addresses receiver/mode decisions. Do not repeat this LOS diagnostic solely to test the V16 planner. Its generator now pins the exact archived V15.4.1 input.
 
 The V15.4 live report reaches passing readiness (possession epoch/age recorded) but remains at LOS_SEARCHING. It visits 21,153 objects with 1,582 pending roots, never marks initial discovery complete, and makes zero native solver calls or automatic attempts. This establishes that the current block is before receiver aiming/release; becoming QB does not resolve it. No runtime exception is recorded in that report.

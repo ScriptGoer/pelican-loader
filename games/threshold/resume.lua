@@ -6,7 +6,16 @@ local VERSION = 'PELICAN_THRESHOLD_RESUME_V1'
 local MODULE_VERSION = 'PELICAN_THRESHOLD_V1'
 local SCHEMA = 'threshold-resume/1'
 local RECORD_KEY = '__PELICAN_THRESHOLD_SESSION_V1'
-local PUBLIC_LOADER = 'https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/loader.lua'
+local loaderBase = context.LoaderBaseUrl or 'https://raw.githubusercontent.com/ScriptGoer/pelican-loader'
+local loaderRef = context.LoaderRef or 'main'
+assert(type(loaderBase) == 'string' and loaderBase:match('^https://[^/%s]+/.+') and not loaderBase:find('[?#\\%s@]'), 'INVALID_RESUME_LOADER_BASE')
+assert(type(loaderRef) == 'string' and loaderRef:match('^[%w_%.%-]+$') and loaderRef ~= '.' and loaderRef ~= '..', 'INVALID_RESUME_LOADER_REF')
+local PUBLIC_LOADER = loaderBase .. '/' .. loaderRef .. '/loader.lua'
+local ui = context.UI or {}
+assert(type(ui) == 'table', 'INVALID_RESUME_UI_OPTIONS')
+local uiPlatform, uiScale, uiPersist = ui.Platform or 'Auto', ui.Scale or 1, ui.Persist ~= false
+assert(uiPlatform == 'Auto' or uiPlatform == 'Desktop' or uiPlatform == 'Mobile', 'INVALID_RESUME_UI_PLATFORM')
+assert(type(uiScale) == 'number' and uiScale == uiScale and uiScale >= .75 and uiScale <= 1.5, 'INVALID_RESUME_UI_SCALE')
 local LOBBY, CHASE = 78453398695059, 129085487311457
 local MAX_STATE, MAX_FARM = 8 * 1024 * 1024, 3 * 1024 * 1024
 local env = _G
@@ -160,8 +169,8 @@ local got,source=pcall(function() return game:HttpGet(%q) end)
 if not got or type(source)~='string' or source=='' or not enabled() then return end
 local compiled,f=pcall(loadstring,source,'@pelican-threshold-resume')
 if not compiled or type(f)~='function' or not enabled() then return end
-pcall(f,{ThresholdResume={Token=token,Generation=generation}})
-]==], flag, file, token .. ':' .. tostring(generation), token, generation, PUBLIC_LOADER)
+pcall(f,{LoaderRef=%q,BaseUrl=%q,UI={Platform=%q,Scale=%.9g,Persist=%s},ThresholdResume={Token=token,Generation=generation}})
+]==], flag, file, token .. ':' .. tostring(generation), token, generation, PUBLIC_LOADER, loaderRef, loaderBase, uiPlatform, uiScale, tostring(uiPersist))
 end
 local function arm()
     if not current() then return false end
@@ -322,3 +331,4 @@ elseif current() then
     arm()
 end
 return ctl
+

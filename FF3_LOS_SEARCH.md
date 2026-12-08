@@ -1,9 +1,11 @@
 # FF3 LOS search
 
+The maintained source uses the [shared desktop/mobile interface](PLATFORM_SUPPORT.md). Historical tags preserve their original compact UI; the diagnostic/recording behavior stays separate from normal loader routing.
+
 The October 10 V15.2 report completed a 31,982-instance scan with no cap, but recognized zero active markers and never called the native throw solver. It does not identify which marker checks failed. The standalone search records public instance geometry and the exact V15.2 discovery/active checks, without changing the automatic receiver policy.
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/ff3-los-search-v3/diagnostics/ff3_los_search.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/diagnostics/ff3_los_search.lua"))()
 ```
 
 Run in the observed FF3 live place. It works before or alongside Yuna, with no closure reflection dependency. It stops an existing Pelican Auto QB through its normal cleanup and preserves that controller's report. If cleanup is not acknowledged, search startup fails before it creates UI. Yuna's controls and settings remain its own. Search never throws, calls game remotes, rolls, or queues teleport continuation.

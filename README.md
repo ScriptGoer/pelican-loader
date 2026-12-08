@@ -1,5 +1,7 @@
 # Pelican multi-game loader
 
+**Native PC and mobile interface:** Loader V3 detects the device, provides mouse/keyboard desktop panels and responsive touch panels, and shares the same game logic. Desktop supports dragging, resizing, wheel scrolling, Right Shift to fold, F8 report copy, and Auto QB F6 reload. Window preferences are stored separately per platform. [Controls, configuration, architecture, tests and device validation limits](PLATFORM_SUPPORT.md).
+
 One entry point automatically selects FF3 or Threshold from observed PlaceIds.
 
 ```lua
@@ -8,10 +10,12 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-lo
 
 | Game/place | Route | Pinned release |
 |---|---|---|
-| FF3 live `82866880824588` | Casual Auto QB; LOS/movement gates and blacklist | V26.22 (`9383239`) |
-| FF3 practice `81310542478972` | Separate manual practice baseline | `v13` |
-| Threshold lobby `78453398695059` | Opt-in feature menu | `threshold-v1` |
-| Threshold Chase `129085487311457` | Same menu; Eli/Scrow phase-aware features | `threshold-v1` |
+| FF3 live `82866880824588` | Casual Auto QB; LOS/movement gates and blacklist | V26.22 + native UI (`86c90f8`) |
+| FF3 practice `81310542478972` | Separate manual practice baseline | V13 + native UI (`86c90f8`) |
+| Threshold lobby `78453398695059` | Opt-in feature menu | Threshold V1 + native UI (`86c90f8`) |
+| Threshold Chase `129085487311457` | Same menu; Eli/Scrow phase-aware features | Threshold V1 + native UI (`86c90f8`) |
+
+All active routes pin the same immutable native UI payload. Original release tags remain preserved. [Migration release notes and review entry](RELEASE_NOTES.md).
 
 Unknown places load nothing. Threshold universe ID is unverified and is not assumed. Reexecution requires confirmed cleanup of the previous controller.
 
@@ -35,4 +39,4 @@ Historical stats/GUI diagnostics are separate tools, not regular-loader dependen
 
 Copy reports before leaving Roblox. Clipboard success indicates API acceptance, not iOS readback. Local tests do not prove in-game performance or mechanics. V15.4 is user-reported working; V16 is withdrawn; V26 risk quality, exact overthrow causes, close-power compatibility, Goal direction, catches and iPhone performance remain unverified in Roblox.
 
-Only runtime source, instructions, and checksums are public. Original handoffs, gameplay reports, test harnesses, and supplied paid-source attachments remain outside this distribution. No credentials or private keys are included.
+Runtime source, instructions, release checksums, and the controlled platform compatibility suite are public. Original handoffs, gameplay reports, historical gameplay harnesses, and supplied paid-source attachments remain outside this distribution. No credentials or private keys are included.
