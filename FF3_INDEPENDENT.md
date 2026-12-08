@@ -1,6 +1,10 @@
 # FF3 V28: independent Pelican engine
 
-Review branch entry before merge: load `ff3-independent-v27/loader.lua` from this repository with `{LoaderRef = "ff3-independent-v27"}`. Normal `main` loadstrings acquire the rewrite only after merge. This follow-on change is based on the native PC/mobile migration.
+V28 is published on `main` through merged PRs #2 and #3. Use the normal
+`main/loader.lua` loadstring. Stop/reexecute an already-running V26 instance:
+repository updates do not replace a controller already loaded in memory. The
+review branch `ff3-independent-v27` remains available for history. This release
+includes the native PC/mobile migration.
 
 V28 adds the [legacy formula and built-in practice AUTO](FF3_FORMULA.md).
 Pelican owns its interception solver, lead settings, target reservation,
@@ -43,7 +47,7 @@ observed-takeoff timing and history. It now solves those candidates itself.
 Use the existing loader with optional owned settings:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/loader.lua"))({
+loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/loader.lua", true))({
     FF3 = {
         Engine = {Formula = "Legacy", Power = 95, Angle = 45, ManualType = "Power", Persist = true},
         Leads = {Bullet = {X = 3, Y = 0}, Fit = {X = 6, Y = 8}},
@@ -97,7 +101,7 @@ reads no Yuna source and changes no settings. It disconnects after the bounded
 duration. A zero-duration invocation samples once for controlled tests. Its
 retained report is `getgenv().PELICAN_FF3_ENGINE_PROBE_REPORT`.
 
-Local validation: 124 tests pass, including 284 historical-formula numerical
+Local validation: 125 tests pass, including 284 historical-formula numerical
 fixtures and a 90-scenario Coupled physics sweep (80
 modeled interceptions within 0.001 studs, 10 controlled rejections), actual live
 planner previews without any Yuna instance/reflection APIs, explicit practice
@@ -124,3 +128,10 @@ the new native panel reported no error, and all five Legacy types produced valid
 read-only previews against two current players (10 solves, no requests). The
 user's paused AUTO state was preserved. This verifies real-client initialization
 and previews, not a V28 automatic throw, catch or main-game release.
+
+After promotion, a main-client check identified its running controller as V26 at
+`WAIT_YUNA_SOURCE_PROFILE`. An ordinary HTTP fetch also returned cached old code;
+the same main URL with cache bypass returned the V28 loader and current immutable
+pin. Published startup instructions, F6 reload, competitive startup and queued
+Threshold continuation now bypass that loader cache. These checks fetched source
+without executing a new controller or sending gameplay requests in the main match.

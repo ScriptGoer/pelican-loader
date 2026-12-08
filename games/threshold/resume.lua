@@ -165,7 +165,7 @@ if not enabled() then return end
 local key='__PELICAN_THRESHOLD_BOOT_V1'
 if e[key]==expected then return end
 e[key]=expected
-local got,source=pcall(function() return game:HttpGet(%q) end)
+local got,source=pcall(function() return game:HttpGet(%q,true) end)
 if not got or type(source)~='string' or source=='' or not enabled() then return end
 local compiled,f=pcall(loadstring,source,'@pelican-threshold-resume')
 if not compiled or type(f)~='function' or not enabled() then return end

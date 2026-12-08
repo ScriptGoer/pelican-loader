@@ -6,8 +6,14 @@
 
 One entry point automatically selects FF3 or Threshold from observed PlaceIds.
 
+V28 is published on `main`. Stop/reexecute any already-running V26 instance to
+replace its old Yuna-dependent controller; a running script does not update when
+the repository changes. Current FF3 reports identify V28 and `YUNA_DEPENDENCY|NONE`.
+The `true` argument below bypasses a stale executor HTTP cache. Reload, competitive
+startup and Threshold continuation also fetch the selected loader without that cache.
+
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/loader.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/loader.lua", true))()
 ```
 
 | Game/place | Route | Pinned release |

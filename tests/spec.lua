@@ -161,13 +161,27 @@ test('queued continuation carries selected loader and validated UI options',func
     s.env.queue_on_teleport=function(source) queued=source end
     local c=assert(loadstring(Sources['games/threshold/resume.lua']))({LoaderRef='native-pc-mobile',UI={Platform='Mobile',Scale=1.25,Persist=false},RegisterCleanup=function() end})
     assert(c.Enabled() and queued);local bootstrap=assert(loadstring(queued,'@controlled-teleport'))
-    function game:HttpGet(url) assert(url=='https://raw.githubusercontent.com/ScriptGoer/pelican-loader/native-pc-mobile/loader.lua');return 'getgenv().ReceivedOptions=...;return {}' end
+    function game:HttpGet(url,noCache) assert(noCache==true);assert(url=='https://raw.githubusercontent.com/ScriptGoer/pelican-loader/native-pc-mobile/loader.lua');return 'getgenv().ReceivedOptions=...;return {}' end
     bootstrap();local received=s.env.ReceivedOptions;assert(received and received.LoaderRef=='native-pc-mobile' and received.UI.Scale==1.25 and received.UI.Persist==false and received.UI.Platform=='Mobile')
     assert(c.Stop('TEST'));s.env.ReceivedOptions=nil;bootstrap();assert(s.env.ReceivedOptions==nil)
 end)
 test('resume rejects malformed UI options before queueing',function()
     local s=setup('Desktop');game.PlaceId=78453398695059;local queued=false;s.env.queue_on_teleport=function() queued=true end
     assert(not pcall(assert(loadstring(Sources['games/threshold/resume.lua'])),{UI={Scale=0/0}}));assert(not queued and next(s.files)==nil)
+end)
+test('HTTP reload bypasses a cached mutable loader and retains the selected source',function()
+    local s=setup('Desktop');local reloads=0
+    function game:HttpGet(url,noCache)
+        if url:find('/loader.lua',1,true) then
+            assert(noCache==true,'Mutable loader cache was not bypassed')
+            assert(url=='https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/loader.lua')
+            reloads=reloads+1;return Sources['loader.lua']
+        end
+        return goodModule
+    end
+    local c=loader({UI={Persist=false}});assert(c.State=='RUNNING' and c.Reload())
+    s.flush();assert(reloads==1 and c.Replacement and c.Replacement.State=='RUNNING')
+    assert(c.Replacement.Stop('TEST') and Mock.connections()==0)
 end)
 for _,mode in ipairs({'Desktop','Mobile'}) do
     test(mode..' actual navigator initialization restores lighting and listeners',function()

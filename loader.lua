@@ -588,7 +588,7 @@ function session.Reload()
         if reloadCancelled or environment[KEY] ~= session then return end
         local nextLoader = runLoader
         if sources == nil then
-            local fetched, text = pcall(function() return game:HttpGet(baseUrl .. "/" .. session.Context.LoaderRef .. "/loader.lua") end)
+            local fetched, text = pcall(function() return game:HttpGet(baseUrl .. "/" .. session.Context.LoaderRef .. "/loader.lua", true) end)
             if reloadCancelled or environment[KEY] ~= session then return end
             if not fetched or type(text) ~= "string" or text == "" then fail("RELOAD_FETCH", fetched and "Empty loader source" or text); return end
             local compiled, chunk, problem = pcall(loadstring, text, "@reload/loader.lua")

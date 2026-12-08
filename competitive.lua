@@ -9,7 +9,7 @@ options.FF3={};for k,v in pairs(supplied.FF3 or {}) do options.FF3[k]=v end
 options.FF3.Profile='LEAGUE'
 local ref = options.LoaderRef or 'main'
 assert(type(ref) == 'string' and ref:match('^[%w_%.%-]+$') and ref ~= '.' and ref ~= '..', 'Invalid LoaderRef')
-local source=game:HttpGet('https://raw.githubusercontent.com/ScriptGoer/pelican-loader/' .. ref .. '/loader.lua')
+local source=game:HttpGet('https://raw.githubusercontent.com/ScriptGoer/pelican-loader/' .. ref .. '/loader.lua', true)
 local chunk,why=loadstring(source,'@PELICAN_competitive_loader')
 assert(chunk,why)
 return chunk(options)

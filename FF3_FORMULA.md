@@ -70,8 +70,7 @@ spawning, automatic pickup or remote retries are added. STOP, teleport,
 reexecution, external panel destruction and runtime errors clean up listeners.
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/ff3-independent-v27/loader.lua"))({
-    LoaderRef = "ff3-independent-v27",
+loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/loader.lua", true))({
     FF3 = {
         Engine = {Formula = "Legacy", Persist = true},
         Practice = {AutoStart = false, ReadyDelay = 1.2, CoverageRadius = 12, IncludeBots = true},
@@ -79,15 +78,16 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-lo
 })
 ```
 
-Until the review branch is merged, loading main does not acquire V28. Main-game
-Auto QB already automatically compares SoftBullet, QuickBullet, Bullet, Fit,
+V28 is published on main. Reexecute the loader to replace any running V26
+instance; the old `WAIT_YUNA_SOURCE_PROFILE` status identifies the old controller.
+Main-game Auto QB automatically compares SoftBullet, QuickBullet, Bullet, Fit,
 Dime and enabled conditional Jump variants. Its coverage-driven selection
 policies are retained; it does not switch to practice's directional rule or
 automatically select Dive.
 
 ## Verification
 
-124 controlled tests pass on desktop/mobile service doubles, including built-in
+125 controlled tests pass on desktop/mobile service doubles, including built-in
 automatic release, typing/focus/manual priority, coverage opening, one-request
 deduplication, reequip, reexecution, ambiguous-error teardown and persistence
 without arming restoration. All 23 release chunks and both embedded farm runners
