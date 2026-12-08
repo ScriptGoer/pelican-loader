@@ -161,7 +161,7 @@ function UI.Mount(gui, spec)
             body.Visible, hint.Visible = not preference.Collapsed, not preference.Collapsed
             grip.Visible = c.Platform.Mode == 'Desktop' and not preference.Collapsed
             header.Text = (preference.Collapsed and '+ ' or '- ') .. (spec.Title or id) .. '  |  ' .. c.Platform.Mode
-            hint.Text = c.Platform.Mode == 'Desktop' and (spec.Hint or 'Right Shift: fold  |  Drag title  |  Resize +') or 'Tap title to fold  |  Drag title to move'
+            hint.Text = c.Platform.Mode == 'Desktop' and (spec.Hint or 'Insert: hide/show  |  Drag title  |  Resize +') or 'Tap title to fold  |  Drag title to move'
             local width, gap, y, column, rowHeight = geometry.Width - 24, 8, 0, 0, 0
             for _, item in ipairs(widgets) do
                 local object, slot = item.Object, item.Slot
@@ -276,8 +276,17 @@ function UI.Mount(gui, spec)
         if suppressClick or dragging and dragging.Moved then suppressClick = false; return end
         preference.Collapsed = not preference.Collapsed; persist(); c.Refresh()
     end)
+    local hiddenByKey = false
     connect(input.InputBegan, function(event, processed)
-        if not gui.Enabled or processed or input:GetFocusedTextBox() then return end
+        if input:GetFocusedTextBox() then return end
+        if event.KeyCode == Enum.KeyCode.Insert then
+            if not gui.Enabled and not hiddenByKey then return end
+            hiddenByKey = not hiddenByKey
+            dragging, resizing = nil, nil
+            gui.Enabled = not hiddenByKey
+            return
+        end
+        if not gui.Enabled or processed then return end
         if event.KeyCode == Enum.KeyCode.RightShift then
             preference.Collapsed = not preference.Collapsed; persist(); c.Refresh()
         elseif spec.Keys then
@@ -1052,7 +1061,7 @@ local built,why=pcall(function()
             ..(shot and string.format('%.2fs | power %.0f | %.1f degrees',shot.Time,shot.Power,math.deg(shot.Pitch)) or reason or status)
     end)
     if me.OnTeleport then connect(me.OnTeleport,function() controller.Stop('TELEPORT') end) end
-    controller.UI=PelicanUI.Attach(controller,gui,{Context=context,Title='FF3 Practice',Keys={F5=controller.Throw,F8=copy},Hint='F5: throw | F8: report | Right Shift: fold'})
+    controller.UI=PelicanUI.Attach(controller,gui,{Context=context,Title='FF3 Practice',Keys={F5=controller.Throw,F8=copy},Hint='F5: throw | F8: report | Insert: hide/show'})
 end)
 if not built then controller.Stop('STARTUP_ERROR');error(why) end
 env[KEY]=controller

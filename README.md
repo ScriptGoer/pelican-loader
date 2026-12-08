@@ -2,7 +2,7 @@
 
 **FF3 V28 is independent of Yuna.** Pelican owns its solver, settings and built-in practice automation. The default Legacy formula reproduces the old native calculation; TYPE Auto uses its directional Low Arc/High Arc selection rule. Main retains its coverage-driven automatic selection. [Formula, controls and tests](FF3_FORMULA.md) · [Architecture and compatibility limits](FF3_INDEPENDENT.md). The V26 integration notes below are historical; current instructions take precedence.
 
-**Native PC and mobile interface:** Loader V3 detects the device, provides mouse/keyboard desktop panels and responsive touch panels, and shares the same game logic. Desktop supports dragging, resizing, wheel scrolling, Right Shift to fold, F8 report copy, and Auto QB F6 reload. Window preferences are stored separately per platform. [Controls, configuration, architecture, tests and device validation limits](PLATFORM_SUPPORT.md).
+**Native PC and mobile interface:** Loader V3 detects the device, provides mouse/keyboard desktop panels and responsive touch panels, and shares the same game logic. Desktop supports dragging, resizing, wheel scrolling, Insert to hide/show the GUI, F8 report copy, and Auto QB F6 reload. Window preferences are stored separately per platform. [Controls, configuration, architecture, tests and device validation limits](PLATFORM_SUPPORT.md).
 
 One entry point automatically selects FF3 or Threshold from observed PlaceIds.
 

@@ -87,7 +87,7 @@ automatically select Dive.
 
 ## Verification
 
-125 controlled tests pass on desktop/mobile service doubles, including built-in
+126 controlled tests pass on desktop/mobile service doubles, including built-in
 automatic release, typing/focus/manual priority, coverage opening, one-request
 deduplication, reequip, reexecution, ambiguous-error teardown and persistence
 without arming restoration. All 23 release chunks and both embedded farm runners

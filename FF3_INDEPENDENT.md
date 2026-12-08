@@ -101,7 +101,7 @@ reads no Yuna source and changes no settings. It disconnects after the bounded
 duration. A zero-duration invocation samples once for controlled tests. Its
 retained report is `getgenv().PELICAN_FF3_ENGINE_PROBE_REPORT`.
 
-Local validation: 125 tests pass, including 284 historical-formula numerical
+Local validation: 126 tests pass, including 284 historical-formula numerical
 fixtures and a 90-scenario Coupled physics sweep (80
 modeled interceptions within 0.001 studs, 10 controlled rejections), actual live
 planner previews without any Yuna instance/reflection APIs, explicit practice
