@@ -119,4 +119,106 @@ function B.Solve(r)
     shot.Power=power;shot.Evaluations=evaluations
     return shot
 end
+-- Reimplementation of the historical native calculation used by pre-V27 Pelican.
+-- Pure arithmetic only. No attachment source, hooks, reflection or UI dependency.
+-- Keep its 15 prediction iterations and conditional vertical leads deliberately.
+function B.LegacySolve(r)
+    if type(r)~='table' or not valid(r.Head) or not valid(r.Target) or not valid(r.Velocity) then return nil,'INVALID_POSE' end
+    if r.Root~=nil and not valid(r.Root) or r.TargetRoot~=nil and not valid(r.TargetRoot) then return nil,'INVALID_POSE' end
+    local g,ping,power,angle=r.Gravity or 28,r.Ping or 0,r.Power or 95,r.Angle or 45
+    local lx,ly,mode=r.LeadX or 0,r.LeadY or 0,r.Mode or 'Dime'
+    if not finite(g) or g<=0 or g>1000 or not finite(ping) or ping<0 or ping>1
+        or not finite(power) or power<1 or power>95 or not finite(angle) or angle<=0 or angle>=89.9
+        or not finite(lx) or math.abs(lx)>30 or not finite(ly) or math.abs(ly)>30
+        or not ({Bullet=true,Fit=true,Dime=true,Jump=true,Dive=true})[mode]
+        or r.ManualType~=nil and r.ManualType~='Power' and r.ManualType~='Angle' then return nil,'INVALID_SETTINGS' end
+    local velocity=Vector3.new(r.Velocity.X,0,r.Velocity.Z)
+    if velocity.Magnitude>80 then return nil,'TARGET_SPEED_OUT_OF_RANGE' end
+    local delta=r.Target-r.Head
+    if delta.Magnitude<1e-8 then return nil,'COINCIDENT_TARGET' end
+    local base=r.Head+delta.Unit*3
+    local direction=(r.TargetRoot or r.Target)-(r.Root or r.Head)
+    local away=r.Velocity.Magnitude>1e-8 and direction.Magnitude>1e-8 and r.Velocity.Unit:Dot(direction.Unit)>.7
+    local elevated=away or mode=='Jump' or r.MouseAim==true
+    local input=r.Input or (r.ManualType=='Angle' and angle or power)
+    if not finite(input) or input<=0 or input>95 or not finite(r.MaxFlight or 8) or (r.MaxFlight or 8)<.1 or (r.MaxFlight or 8)>12 then return nil,'INVALID_SETTINGS' end
+    local initial=math.deg(input)>90 and math.rad(input) or input
+    local evaluations=0
+    local function low(range,height,speed)
+        local d=speed^4-g*(g*range^2+2*height*speed^2)
+        if d<0 then return math.pi/4,nil end
+        return math.atan((speed^2-math.sqrt(d))/(g*range)),math.atan((speed^2+math.sqrt(d))/(g*range))
+    end
+    local function calculate(point,pitch)
+        evaluations=evaluations+1
+        local target=point+Vector3.new(0,elevated and ly or 0,0)
+        local function geometry(p)
+            local offset=target-base;if offset.Magnitude<1e-8 then return end
+            local origin=base+offset.Unit*5+Vector3.new(0,math.sin(p)*2,0)
+            local diff=target-origin;local horizontal=Vector3.new(diff.X,0,diff.Z)
+            if horizontal.Magnitude<1e-8 then return end
+            return origin,diff,horizontal.Magnitude,horizontal.Unit
+        end
+        local origin,diff,range,unit=geometry(pitch);if not origin then return end
+        local p=power
+        if r.ManualType=='Angle' then
+            if mode=='Bullet' or mode=='Fit' then p=95
+            else
+                local denominator=2*math.cos(pitch)^2*(range*math.tan(pitch)-diff.Y)
+                if denominator<=0 then return end
+                local exact=math.sqrt(g*range^2/denominator)
+                p=math.clamp(math.ceil(exact),1,95)
+                if r.AutoCorrect then
+                    local a,b=low(range,diff.Y,exact),low(range,diff.Y,p)
+                    local corrected=pitch-(a-b)
+                    if not finite(corrected) or math.deg(corrected)>90 then corrected=math.pi/4 end
+                    pitch=math.clamp(corrected,pitch-math.rad(3.5),math.pi/2)
+                    origin,diff,range,unit=geometry(pitch);if not origin then return end
+                end
+            end
+        else
+            if mode=='Bullet' or mode=='Fit' then p=95 end
+            local high;pitch,high=low(range,diff.Y,p)
+            if not high or (p^2*math.sin(2*pitch)/g-range<7 and away) then
+                for candidate=p,95 do
+                    pitch,high=low(range,diff.Y,candidate);p=candidate
+                    if high then origin,diff,range,unit=geometry(pitch);break end
+                end
+            end
+            if not origin then return end
+            if r.PreferHighArc and mode~='Bullet' and mode~='Fit' then
+                pitch=pitch+math.rad(8.5)
+                local d=2*math.cos(pitch)^2*(range*math.tan(pitch)-diff.Y)
+                if d<=0 then return end
+                p=math.clamp(math.ceil(math.sqrt(g*range^2/d)),1,95)
+            end
+            if mode=='Bullet' or mode=='Fit' then p=95;pitch=low(range,diff.Y,p) end
+        end
+        origin,diff,range,unit=geometry(pitch);if not origin then return end
+        if (mode=='Bullet' or mode=='Fit') and r.ManualType=='Angle' then p=95;pitch=low(range,diff.Y,p) end
+        local vertical=math.sin(pitch)*p
+        local discriminant=vertical^2-2*g*diff.Y
+        if discriminant<0 then return end
+        local time=(vertical+math.sqrt(discriminant))/g
+        local launch=unit*(math.cos(pitch)*p)+Vector3.new(0,vertical,0)
+        if not finite(time) or time<.05 or time>(r.MaxFlight or 8) or not valid(launch) then return end
+        return {Origin=origin,Velocity=launch,Time=time,Power=p,Pitch=pitch,Target=target}
+    end
+    local first=calculate(r.Target,initial);if not first then return nil,'LEGACY_UNREACHABLE' end
+    local current=calculate(r.Target,first.Pitch);if not current then return nil,'LEGACY_UNREACHABLE' end
+    for _=1,15 do
+        current=calculate(r.Target+velocity*(current.Time+ping),first.Pitch)
+        if not current then return nil,'LEGACY_UNREACHABLE' end
+    end
+    local aim=r.Target
+    if velocity.Magnitude>0 then aim=aim+velocity*(current.Time+ping)+velocity.Unit*lx end
+    local shot=calculate(aim,first.Pitch);if not shot then return nil,'LEGACY_UNREACHABLE' end
+    shot.Arrival=shot.Origin+shot.Velocity*shot.Time-Vector3.new(0,.5*g*shot.Time^2,0)
+    shot.Aimpoint=aim;shot.Residual=(shot.Arrival-shot.Target).Magnitude
+    shot.Gravity=g;shot.Evaluations=evaluations;shot.Version='PELICAN_LEGACY_FORMULA_V1'
+    -- Preserve the historical numerical output, including its residual. The
+    -- main planner retains its own strict arrival/coverage rejection gates.
+    if not valid(shot.Arrival) then return nil,'LEGACY_NONFINITE_RESULT' end
+    return shot
+end
 return B

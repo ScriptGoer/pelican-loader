@@ -330,13 +330,13 @@ local manifest = {
     Places = {
         [82866880824588] = {
             Name = "FF3 live", Game = "FF3", Ref = "c06fe49091fb3720e0478aa6d8e5d78bf3d3a9ab",
-            Path = "games/ff3/auto_qb.lua", Version = "PELICAN_FF3_V27",
+            Path = "games/ff3/auto_qb.lua", Version = "PELICAN_FF3_V28",
             Experimental = true, Policy = "LIVE_HUMAN_TEAMMATES",
         },
         [81310542478972] = {
             Name = "FF3 practice", Game = "FF3", Ref = "c06fe49091fb3720e0478aa6d8e5d78bf3d3a9ab",
-            Path = "games/ff3/practice.lua", Version = "PELICAN_FF3_PRACTICE_V27",
-            Experimental = true, Policy = "PRACTICE_EXPLICIT_TEAMLESS",
+            Path = "games/ff3/practice.lua", Version = "PELICAN_FF3_PRACTICE_V28",
+            Experimental = true, Policy = "PRACTICE_OPT_IN_AUTO_TEAMLESS",
         },
         [78453398695059] = {
             Name = "Threshold lobby", Game = "Threshold", Ref = "c06fe49091fb3720e0478aa6d8e5d78bf3d3a9ab",

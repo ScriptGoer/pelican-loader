@@ -1,6 +1,6 @@
 # Pelican multi-game loader
 
-**FF3 V27 is independent of Yuna.** Pelican now owns its solver, settings and manual practice controller. Yuna can be present, but its closures, upvalues, HUD and settings are no longer integration dependencies. [Current controls, coexistence, passive probe and validation limits](FF3_INDEPENDENT.md). The V26 integration notes below are historical; V27 instructions take precedence.
+**FF3 V28 is independent of Yuna.** Pelican owns its solver, settings and built-in practice automation. The default Legacy formula reproduces the old native calculation; TYPE Auto uses its directional Low Arc/High Arc selection rule. Main retains its coverage-driven automatic selection. [Formula, controls and tests](FF3_FORMULA.md) · [Architecture and compatibility limits](FF3_INDEPENDENT.md). The V26 integration notes below are historical; current instructions take precedence.
 
 **Native PC and mobile interface:** Loader V3 detects the device, provides mouse/keyboard desktop panels and responsive touch panels, and shares the same game logic. Desktop supports dragging, resizing, wheel scrolling, Right Shift to fold, F8 report copy, and Auto QB F6 reload. Window preferences are stored separately per platform. [Controls, configuration, architecture, tests and device validation limits](PLATFORM_SUPPORT.md).
 
@@ -12,8 +12,8 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-lo
 
 | Game/place | Route | Pinned release |
 |---|---|---|
-| FF3 live `82866880824588` | Casual Auto QB; LOS/movement gates and blacklist | V27 independent (`c06fe49`) |
-| FF3 practice `81310542478972` | Independent manual practice | V27 independent (`c06fe49`) |
+| FF3 live `82866880824588` | Casual Auto QB; LOS/movement gates and blacklist | V28 independent |
+| FF3 practice `81310542478972` | Built-in AUTO; automatic or fixed throw type | V28 independent |
 | Threshold lobby `78453398695059` | Opt-in feature menu | Threshold V1 + cleanup fix (`c06fe49`) |
 | Threshold Chase `129085487311457` | Same menu; Eli/Scrow phase-aware features | Threshold V1 + cleanup fix (`c06fe49`) |
 

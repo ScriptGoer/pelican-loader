@@ -116,7 +116,7 @@ function Mock.new(mode)
     function input:GetPlatform() return mode=='Mobile' and Mock.Enum.Platform.IOS or Mock.Enum.Platform.Windows end
     function input:GetFocusedTextBox() return self.Focused end
     function input:GetPropertyChangedSignal(k) if not self.signals[k] then self.signals[k]=Mock.signal() end;return self.signals[k] end
-    for _,k in ipairs({'InputBegan','InputChanged','InputEnded','WindowFocusReleased'}) do input[k]=Mock.signal() end
+    for _,k in ipairs({'InputBegan','InputChanged','InputEnded','WindowFocusReleased','WindowFocused'}) do input[k]=Mock.signal() end
     local codec={}
     function codec:JSONEncode(value) local key='json:'..tostring(#encoded+1);encoded[#encoded+1]=value;encoded[key]=value;return key end
     function codec:JSONDecode(text) return assert(encoded[text], 'invalid JSON') end

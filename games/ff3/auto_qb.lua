@@ -436,6 +436,108 @@ function B.Solve(r)
     shot.Power=power;shot.Evaluations=evaluations
     return shot
 end
+-- Reimplementation of the historical native calculation used by pre-V27 Pelican.
+-- Pure arithmetic only. No attachment source, hooks, reflection or UI dependency.
+-- Keep its 15 prediction iterations and conditional vertical leads deliberately.
+function B.LegacySolve(r)
+    if type(r)~='table' or not valid(r.Head) or not valid(r.Target) or not valid(r.Velocity) then return nil,'INVALID_POSE' end
+    if r.Root~=nil and not valid(r.Root) or r.TargetRoot~=nil and not valid(r.TargetRoot) then return nil,'INVALID_POSE' end
+    local g,ping,power,angle=r.Gravity or 28,r.Ping or 0,r.Power or 95,r.Angle or 45
+    local lx,ly,mode=r.LeadX or 0,r.LeadY or 0,r.Mode or 'Dime'
+    if not finite(g) or g<=0 or g>1000 or not finite(ping) or ping<0 or ping>1
+        or not finite(power) or power<1 or power>95 or not finite(angle) or angle<=0 or angle>=89.9
+        or not finite(lx) or math.abs(lx)>30 or not finite(ly) or math.abs(ly)>30
+        or not ({Bullet=true,Fit=true,Dime=true,Jump=true,Dive=true})[mode]
+        or r.ManualType~=nil and r.ManualType~='Power' and r.ManualType~='Angle' then return nil,'INVALID_SETTINGS' end
+    local velocity=Vector3.new(r.Velocity.X,0,r.Velocity.Z)
+    if velocity.Magnitude>80 then return nil,'TARGET_SPEED_OUT_OF_RANGE' end
+    local delta=r.Target-r.Head
+    if delta.Magnitude<1e-8 then return nil,'COINCIDENT_TARGET' end
+    local base=r.Head+delta.Unit*3
+    local direction=(r.TargetRoot or r.Target)-(r.Root or r.Head)
+    local away=r.Velocity.Magnitude>1e-8 and direction.Magnitude>1e-8 and r.Velocity.Unit:Dot(direction.Unit)>.7
+    local elevated=away or mode=='Jump' or r.MouseAim==true
+    local input=r.Input or (r.ManualType=='Angle' and angle or power)
+    if not finite(input) or input<=0 or input>95 or not finite(r.MaxFlight or 8) or (r.MaxFlight or 8)<.1 or (r.MaxFlight or 8)>12 then return nil,'INVALID_SETTINGS' end
+    local initial=math.deg(input)>90 and math.rad(input) or input
+    local evaluations=0
+    local function low(range,height,speed)
+        local d=speed^4-g*(g*range^2+2*height*speed^2)
+        if d<0 then return math.pi/4,nil end
+        return math.atan((speed^2-math.sqrt(d))/(g*range)),math.atan((speed^2+math.sqrt(d))/(g*range))
+    end
+    local function calculate(point,pitch)
+        evaluations=evaluations+1
+        local target=point+Vector3.new(0,elevated and ly or 0,0)
+        local function geometry(p)
+            local offset=target-base;if offset.Magnitude<1e-8 then return end
+            local origin=base+offset.Unit*5+Vector3.new(0,math.sin(p)*2,0)
+            local diff=target-origin;local horizontal=Vector3.new(diff.X,0,diff.Z)
+            if horizontal.Magnitude<1e-8 then return end
+            return origin,diff,horizontal.Magnitude,horizontal.Unit
+        end
+        local origin,diff,range,unit=geometry(pitch);if not origin then return end
+        local p=power
+        if r.ManualType=='Angle' then
+            if mode=='Bullet' or mode=='Fit' then p=95
+            else
+                local denominator=2*math.cos(pitch)^2*(range*math.tan(pitch)-diff.Y)
+                if denominator<=0 then return end
+                local exact=math.sqrt(g*range^2/denominator)
+                p=math.clamp(math.ceil(exact),1,95)
+                if r.AutoCorrect then
+                    local a,b=low(range,diff.Y,exact),low(range,diff.Y,p)
+                    local corrected=pitch-(a-b)
+                    if not finite(corrected) or math.deg(corrected)>90 then corrected=math.pi/4 end
+                    pitch=math.clamp(corrected,pitch-math.rad(3.5),math.pi/2)
+                    origin,diff,range,unit=geometry(pitch);if not origin then return end
+                end
+            end
+        else
+            if mode=='Bullet' or mode=='Fit' then p=95 end
+            local high;pitch,high=low(range,diff.Y,p)
+            if not high or (p^2*math.sin(2*pitch)/g-range<7 and away) then
+                for candidate=p,95 do
+                    pitch,high=low(range,diff.Y,candidate);p=candidate
+                    if high then origin,diff,range,unit=geometry(pitch);break end
+                end
+            end
+            if not origin then return end
+            if r.PreferHighArc and mode~='Bullet' and mode~='Fit' then
+                pitch=pitch+math.rad(8.5)
+                local d=2*math.cos(pitch)^2*(range*math.tan(pitch)-diff.Y)
+                if d<=0 then return end
+                p=math.clamp(math.ceil(math.sqrt(g*range^2/d)),1,95)
+            end
+            if mode=='Bullet' or mode=='Fit' then p=95;pitch=low(range,diff.Y,p) end
+        end
+        origin,diff,range,unit=geometry(pitch);if not origin then return end
+        if (mode=='Bullet' or mode=='Fit') and r.ManualType=='Angle' then p=95;pitch=low(range,diff.Y,p) end
+        local vertical=math.sin(pitch)*p
+        local discriminant=vertical^2-2*g*diff.Y
+        if discriminant<0 then return end
+        local time=(vertical+math.sqrt(discriminant))/g
+        local launch=unit*(math.cos(pitch)*p)+Vector3.new(0,vertical,0)
+        if not finite(time) or time<.05 or time>(r.MaxFlight or 8) or not valid(launch) then return end
+        return {Origin=origin,Velocity=launch,Time=time,Power=p,Pitch=pitch,Target=target}
+    end
+    local first=calculate(r.Target,initial);if not first then return nil,'LEGACY_UNREACHABLE' end
+    local current=calculate(r.Target,first.Pitch);if not current then return nil,'LEGACY_UNREACHABLE' end
+    for _=1,15 do
+        current=calculate(r.Target+velocity*(current.Time+ping),first.Pitch)
+        if not current then return nil,'LEGACY_UNREACHABLE' end
+    end
+    local aim=r.Target
+    if velocity.Magnitude>0 then aim=aim+velocity*(current.Time+ping)+velocity.Unit*lx end
+    local shot=calculate(aim,first.Pitch);if not shot then return nil,'LEGACY_UNREACHABLE' end
+    shot.Arrival=shot.Origin+shot.Velocity*shot.Time-Vector3.new(0,.5*g*shot.Time^2,0)
+    shot.Aimpoint=aim;shot.Residual=(shot.Arrival-shot.Target).Magnitude
+    shot.Gravity=g;shot.Evaluations=evaluations;shot.Version='PELICAN_LEGACY_FORMULA_V1'
+    -- Preserve the historical numerical output, including its residual. The
+    -- main planner retains its own strict arrival/coverage rejection gates.
+    if not valid(shot.Arrival) then return nil,'LEGACY_NONFINITE_RESULT' end
+    return shot
+end
 return B
 end)()
 local PelicanFF3 = (function()
@@ -454,6 +556,7 @@ function A.New(context,player,physics)
     assert(engine.Power==nil or finite(engine.Power) and engine.Power>=1 and engine.Power<=95,'Engine.Power must be 1..95')
     assert(engine.Angle==nil or finite(engine.Angle) and engine.Angle>0 and engine.Angle<89,'Engine.Angle must be between 0 and 89')
     assert(engine.Persist==nil or type(engine.Persist)=='boolean','Engine.Persist must be boolean')
+    assert(engine.Formula==nil or engine.Formula=='Legacy' or engine.Formula=='Coupled','Engine.Formula must be Legacy or Coupled')
     assert(options.Leads==nil or type(options.Leads)=='table','FF3.Leads must be a table')
     local stopped=false
     local replicated=game:GetService('ReplicatedStorage')
@@ -465,7 +568,7 @@ function A.New(context,player,physics)
     end
     local own={Version=A.Version,Provider='PELICAN_INDEPENDENT',LastError='NONE',StateStatus='NOT_SCANNED',StateVisited=0}
     local q={Enabled=true,MouseAimbot={Enabled=false},AutoThrowType={Enabled=true},SelectedType='Bullet',ManualType='Power',
-        Power=95,Angle=45,PreferHighArc=false,AutoCorrect=false,SmartPass={Enabled=false},AntiOOB={Enabled=false}}
+        Power=95,Angle=45,Formula='Legacy',PracticeMode='Auto',PracticeArc='Low Arc',PreferHighArc=false,AutoCorrect=false,SmartPass={Enabled=false},AntiOOB={Enabled=false}}
     own.q=q;own.leads={};own.Storage=engine.Persist==false and 'DISABLED' or 'MEMORY_ONLY'
     local env=type(getgenv)=='function' and getgenv() or _G
     local read,write=env.readfile or readfile,env.writefile or writefile
@@ -482,16 +585,20 @@ function A.New(context,player,physics)
                 if finite(s.Power) and s.Power>=1 and s.Power<=95 then q.Power=s.Power end
                 if finite(s.Angle) and s.Angle>0 and s.Angle<89 then q.Angle=s.Angle end
                 if s.ManualType=='Power' or s.ManualType=='Angle' then q.ManualType=s.ManualType end
+                if s.PracticeMode=='Auto' or defaults[s.PracticeMode] then q.PracticeMode=s.PracticeMode end
+                if s.PracticeArc=='Low Arc' or s.PracticeArc=='High Arc' then q.PracticeArc=s.PracticeArc end
+                if s.Formula=='Legacy' or s.Formula=='Coupled' then q.Formula=s.Formula end
                 if type(s.Leads)=='table' then for mode,value in pairs(s.Leads) do if defaults[mode] and lead(value) then own.leads[mode]=Vector2.new(value.X,value.Y) end end end
             else own.Storage='INVALID_CONFIG_IGNORED' end
         end
     end
     q.Power=engine.Power or q.Power;q.Angle=engine.Angle or q.Angle;q.ManualType=engine.ManualType or q.ManualType
+    q.Formula=engine.Formula or q.Formula
     for mode,value in pairs(options.Leads or {}) do assert(defaults[mode] and lead(value),'Invalid lead settings');own.leads[mode]=Vector2.new(value.X,value.Y) end
     function own.Save()
         if engine.Persist==false then own.Storage='DISABLED';return true end
         if type(read)~='function' or type(write)~='function' then own.Storage='MEMORY_ONLY';return true end
-        local data={Schema=1,Provider=A.Version,Power=q.Power,Angle=q.Angle,ManualType=q.ManualType,Leads={}}
+        local data={Schema=1,Provider=A.Version,Power=q.Power,Angle=q.Angle,ManualType=q.ManualType,Formula=q.Formula,PracticeMode=q.PracticeMode,PracticeArc=q.PracticeArc,Leads={}}
         for mode,value in pairs(own.leads) do data.Leads[mode]={X=value.X,Y=value.Y} end
         local ok=pcall(function() local text=codec:JSONEncode(data);assert(#text<=16384);write(filename,text);assert(read(filename)==text,'Readback failed') end)
         own.Storage=ok and 'SAVED' or 'WRITE_FAILED_MEMORY_RETAINED';return ok
@@ -501,6 +608,9 @@ function A.New(context,player,physics)
         if field=='Power' then if not finite(value) or value<1 or value>95 then return false end
         elseif field=='Angle' then if not finite(value) or value<=0 or value>=89 then return false end
         elseif field=='ManualType' then if value~='Angle' and value~='Power' then return false end
+        elseif field=='PracticeMode' then if value~='Auto' and not defaults[value] then return false end
+        elseif field=='PracticeArc' then if value~='Low Arc' and value~='High Arc' then return false end
+        elseif field=='Formula' then if value~='Legacy' and value~='Coupled' then return false end
         else return false end
         q[field]=value;own.Save();return true
     end
@@ -546,16 +656,31 @@ function A.New(context,player,physics)
         return found~=nil
     end
     function own.selector() return q.Locked and q.LockedOnto or nil end
+    -- Shared numerical request construction; no state mutation, input or transport.
+    function own.Preview(model,mode,overrides)
+        if stopped then return nil,'STOPPED' end
+        local mine=player.Character
+        local head=mine and mine:FindFirstChild('Head')
+        local th=model and model:FindFirstChild('Head');local root=model and model:FindFirstChild('HumanoidRootPart')
+        if not head or not th or not root or not defaults[mode] then return nil,'POSE_UNAVAILABLE' end
+        overrides=overrides or {};local l=own.leads[mode]
+        local solve=q.Formula=='Legacy' and physics.LegacySolve or physics.Solve
+        assert(type(solve)=='function','Configured formula unavailable')
+        local mineRoot=mine:FindFirstChild('HumanoidRootPart')
+        local shot,reason=solve({Head=head.Position,Root=mineRoot and mineRoot.Position,Target=th.Position,TargetRoot=root.Position,Mode=mode,
+            Velocity=root.AssemblyLinearVelocity,Ping=player:GetNetworkPing(),AutoCorrect=q.AutoCorrect,PreferHighArc=q.PreferHighArc,
+            Input=q.ManualType=='Angle' and (overrides.Angle or q.Angle) or q.Power,
+            LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=overrides.ManualType or (q.Formula=='Coupled' and (mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType),
+            Power=overrides.Power or ((mode=='Bullet' or mode=='Fit') and 95 or q.Power),Angle=overrides.Angle or q.Angle})
+        if shot then shot.launchHead=head.Position;shot.Mode=mode end
+        return shot,reason
+    end
     function own.solve(input,mode)
         if stopped then return nil end
         local model=player.Character;local target=q.LockedOnto
         local head=model and model:FindFirstChild('Head');local th=target and target:FindFirstChild('Head');local root=target and target:FindFirstChild('HumanoidRootPart')
         if not head or not th or not root or not defaults[mode] then own.LastError='POSE_UNAVAILABLE';return nil end
-        local l=own.leads[mode];local ping=player:GetNetworkPing()
-        local manual=(mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType
-        local shot,reason=physics.Solve({Head=head.Position,Target=th.Position,Velocity=root.AssemblyLinearVelocity,Ping=ping,
-            LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=manual,Power=(mode=='Bullet' or mode=='Fit') and 95 or q.Power,
-            Angle=q.ManualType=='Angle' and input or q.Angle})
+        local shot,reason=own.Preview(target,mode,{Angle=q.ManualType=='Angle' and input or q.Angle})
         own.LastError=reason or 'NONE';own.LastShot=shot
         if not shot then return nil end
         return Vector3.new(shot.Velocity.X,0,shot.Velocity.Z).Unit,shot.Origin,shot.Arrival,shot.Power,shot.Time,
@@ -563,7 +688,7 @@ function A.New(context,player,physics)
     end
     function own.GetReport()
         return A.Version..'|PROVIDER=PELICAN_INDEPENDENT|STATE='..own.StateStatus..'|STATE_VISITED='..own.StateVisited
-            ..'|STORAGE='..own.Storage..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
+            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
     end
     function own.ReadBall()
         if stopped then return nil,'STOPPED' end
@@ -576,7 +701,8 @@ function A.New(context,player,physics)
             local handle=child:FindFirstChild('Handle');local remote=handle and handle:FindFirstChild('RemoteEvent')
             if is(remote,'RemoteEvent') then if found then return nil,'AMBIGUOUS_EQUIPPED_BALL' end;found={tool=child,remote=remote,model=model,head=head,root=root,hum=hum} end
         end end
-        return found,found and nil or 'WAIT_EQUIPPED_BALL'
+        if found then return found end
+        return nil,'WAIT_EQUIPPED_BALL'
     end
     local attempts=setmetatable({},{__mode='k'})
     function own.Send(ball,shot,epoch,practice)
@@ -614,14 +740,14 @@ end)()
 -- No closure discovery, getter replacement or third-party state writes.
 -- Catch windows and current server acceptance remain unverified in Roblox.
 local context = ... or {}
-local VERSION, KEY = 'PELICAN_FF3_V27', 'PELICAN_FF3_AUTO_QB'
+local VERSION, KEY = 'PELICAN_FF3_V28', 'PELICAN_FF3_AUTO_QB'
 local CFG = {Interval=.12, DiscoveryInterval=2, MaxRoster=64,
     Gravity=28,
     ThrowMargin=6, ThrowLane=4, Settle=0, MinPlayAge=0, MinDownfieldYards=6,
     MinMoveSpeed=2, MinMotionAge=.65, MotionWindow=.8, MinMotionTravel=2.4, FieldDiscoverySeconds=20, PlanCalls=6, PlanSeconds=.008, CacheAge=.36, SafeGap=.4, ReceiverSwitchYards=5}
 local Players, Run, Input = game:GetService('Players'), game:GetService('RunService'), game:GetService('UserInputService')
 local me = Players.LocalPlayer
-if not me or game.PlaceId ~= 82866880824588 then error('PELICAN V26 requires the observed FF3 live place') end
+if not me or game.PlaceId ~= 82866880824588 then error('PELICAN V28 requires the observed FF3 live place') end
 local env = type(getgenv)=='function' and getgenv() or _G
 local prior = env[KEY]
 if prior and (type(prior.Stop)~='function' or prior.Stop('REPLACED')~=true) then error('PELICAN: previous Auto QB cleanup failed') end

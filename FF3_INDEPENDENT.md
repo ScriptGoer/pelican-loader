@@ -1,8 +1,9 @@
-# FF3 V27: independent Pelican engine
+# FF3 V28: independent Pelican engine
 
 Review branch entry before merge: load `ff3-independent-v27/loader.lua` from this repository with `{LoaderRef = "ff3-independent-v27"}`. Normal `main` loadstrings acquire the rewrite only after merge. This follow-on change is based on the native PC/mobile migration.
 
-Pelican now owns its interception solver, lead settings, target reservation,
+V28 adds the [legacy formula and built-in practice AUTO](FF3_FORMULA.md).
+Pelican owns its interception solver, lead settings, target reservation,
 replicated-state adapter and practice controller. Yuna is optional. The active
 live and practice routes do not enumerate connections, inspect constants or
 upvalues, hook functions, replace getters, read Yuna's settings or launch Yuna.
@@ -19,7 +20,9 @@ launch convention and request shape. Its source, UI library, credentials and
 other features are not included in the repository. The new solver implements
 projectile interception directly; it does not execute the attachment.
 
-`games/ff3/ballistics.lua` is the pure numerical engine. It solves constant
+`games/ff3/ballistics.lua` is the pure numerical engine. Its default Legacy path
+reimplements the old native equations, conditional Y lead and 15 prediction
+iterations. The optional Coupled path solves constant
 horizontal receiver movement, explicit ping and along-route/vertical leads,
 football gravity 28, bounded power 1–95, and the historical launch offsets.
 It solves pitch-dependent launch height together with flight time. It rejects
@@ -32,7 +35,7 @@ compatibility requirement.
 `games/ff3/adapter.lua` owns all settings. Default leads are Bullet `(3,0)`,
 Fit `(6,8)`, Dime `(3,7.1)`, Dive `(6,7.1)`, Jump `(0,9)`. These are starting
 parameters from the supplied historical configuration, not calibrated catch
-windows. Vertical lead is applied explicitly in all route directions.
+windows. Legacy keeps conditional vertical lead; Coupled applies it in every direction.
 Auto QB retains its receiver eligibility, AFK/team checks, LOS/field gates,
 coverage grading, SAFE/MOD/TRUST, pass plans, conditional Jump/Fit decisions,
 observed-takeoff timing and history. It now solves those candidates itself.
@@ -42,7 +45,7 @@ Use the existing loader with optional owned settings:
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-loader/main/loader.lua"))({
     FF3 = {
-        Engine = {Power = 95, Angle = 45, ManualType = "Power", Persist = true},
+        Engine = {Formula = "Legacy", Power = 95, Angle = 45, ManualType = "Power", Persist = true},
         Leads = {Bullet = {X = 3, Y = 0}, Fit = {X = 6, Y = 8}},
     },
 })
@@ -55,10 +58,12 @@ override saved values. Invalid/corrupt settings are ignored or rejected without
 acquiring another script's settings. Arming, purchases, tokens, URLs and source
 code are never loaded from this file. `Persist=false` uses memory only.
 
-The independent practice interface offers receiver selection, a mode selector,
-Power/Angle settings, trajectory previews and explicit THROW/F5. It supports
-other observed player characters and bounded `workspace.npcwr` receiver models.
-It never automatically throws. The live and practice request conventions are
+The independent practice interface offers AUTO ON/OFF, automatic or fixed type,
+Low Arc/High Arc, receiver selection, Power/Angle settings, previews and THROW/F5.
+It supports observed player characters and bounded `workspace.npcwr` models.
+Automatic release starts off, never persists arming, and permits one attempt per
+fresh possession after input/coverage checks. [Rules and options](FF3_FORMULA.md).
+The live and practice request conventions are
 kept distinct, including the practice request's literal false fifth argument.
 Each continuous observed possession gets at most one attempted request; an
 ambiguous transport failure is retained without retry.
@@ -92,17 +97,30 @@ reads no Yuna source and changes no settings. It disconnects after the bounded
 duration. A zero-duration invocation samples once for controlled tests. Its
 retained report is `getgenv().PELICAN_FF3_ENGINE_PROBE_REPORT`.
 
-Local validation: 105 tests pass, including a 90-scenario physics sweep (80
+Local validation: 124 tests pass, including 284 historical-formula numerical
+fixtures and a 90-scenario Coupled physics sweep (80
 modeled interceptions within 0.001 studs, 10 controlled rejections), actual live
 planner previews without any Yuna instance/reflection APIs, explicit practice
 transport, state rebinding/ambiguity/caps, manual-input priority, persistence,
-cleanup and passive probing. All 22 release chunks and both embedded farm
-runners compile. Engine code is generated identically into the live, practice
-and passive-probe entry points; build checks reject stale copies.
+cleanup and passive probing. All 23 release chunks and both embedded farm
+runners compile. Core code is generated identically into live, practice and
+passive-probe entries; the practice planner is embedded in its standalone entry.
+Build checks reject stale generated copies and release hashes.
 
-The Roblox MCP was not exposed in the implementation session, so no live game
-probe or throw was run while the user was playing. Current server acceptance,
-the actual state binding, catch behavior, real-client timing and coexistence
-with updated Yuna remain unverified. Those are distinct from local numerical
-and lifecycle correctness. The read-only probe is the first live validation
-step when the connection is available.
+Subsequent authorized Roblox MCP checks found the expected state and equipped
+ball paths. A read-only main-client numerical run solved 34 real-position cases
+without sending requests (maximum endpoint residual about 0.0000154 studs).
+Practice testing observed an actual manual launch at speed 94.9 and a closest
+sampled ball-to-target-head distance of 1.044 studs; a catch was not confirmed.
+The temporary fixed-type Coupled AUTO helper recorded eight accepted requests,
+skipped covered receivers, and was reported working by the user. Those results
+predate V28's built-in automation and Legacy formula. Main-game end-to-end
+acceptance, catches, physical mobile timing and updated-Yuna coexistence remain
+unverified; local numerical and lifecycle checks do not establish them.
+
+The actual built V28 practice entry was subsequently loaded in the authorized
+desktop practice client. Its old session helper acknowledged clean teardown,
+the new native panel reported no error, and all five Legacy types produced valid
+read-only previews against two current players (10 solves, no requests). The
+user's paused AUTO state was preserved. This verifies real-client initialization
+and previews, not a V28 automatic throw, catch or main-game release.

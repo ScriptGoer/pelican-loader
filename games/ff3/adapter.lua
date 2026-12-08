@@ -13,6 +13,7 @@ function A.New(context,player,physics)
     assert(engine.Power==nil or finite(engine.Power) and engine.Power>=1 and engine.Power<=95,'Engine.Power must be 1..95')
     assert(engine.Angle==nil or finite(engine.Angle) and engine.Angle>0 and engine.Angle<89,'Engine.Angle must be between 0 and 89')
     assert(engine.Persist==nil or type(engine.Persist)=='boolean','Engine.Persist must be boolean')
+    assert(engine.Formula==nil or engine.Formula=='Legacy' or engine.Formula=='Coupled','Engine.Formula must be Legacy or Coupled')
     assert(options.Leads==nil or type(options.Leads)=='table','FF3.Leads must be a table')
     local stopped=false
     local replicated=game:GetService('ReplicatedStorage')
@@ -24,7 +25,7 @@ function A.New(context,player,physics)
     end
     local own={Version=A.Version,Provider='PELICAN_INDEPENDENT',LastError='NONE',StateStatus='NOT_SCANNED',StateVisited=0}
     local q={Enabled=true,MouseAimbot={Enabled=false},AutoThrowType={Enabled=true},SelectedType='Bullet',ManualType='Power',
-        Power=95,Angle=45,PreferHighArc=false,AutoCorrect=false,SmartPass={Enabled=false},AntiOOB={Enabled=false}}
+        Power=95,Angle=45,Formula='Legacy',PracticeMode='Auto',PracticeArc='Low Arc',PreferHighArc=false,AutoCorrect=false,SmartPass={Enabled=false},AntiOOB={Enabled=false}}
     own.q=q;own.leads={};own.Storage=engine.Persist==false and 'DISABLED' or 'MEMORY_ONLY'
     local env=type(getgenv)=='function' and getgenv() or _G
     local read,write=env.readfile or readfile,env.writefile or writefile
@@ -41,16 +42,20 @@ function A.New(context,player,physics)
                 if finite(s.Power) and s.Power>=1 and s.Power<=95 then q.Power=s.Power end
                 if finite(s.Angle) and s.Angle>0 and s.Angle<89 then q.Angle=s.Angle end
                 if s.ManualType=='Power' or s.ManualType=='Angle' then q.ManualType=s.ManualType end
+                if s.PracticeMode=='Auto' or defaults[s.PracticeMode] then q.PracticeMode=s.PracticeMode end
+                if s.PracticeArc=='Low Arc' or s.PracticeArc=='High Arc' then q.PracticeArc=s.PracticeArc end
+                if s.Formula=='Legacy' or s.Formula=='Coupled' then q.Formula=s.Formula end
                 if type(s.Leads)=='table' then for mode,value in pairs(s.Leads) do if defaults[mode] and lead(value) then own.leads[mode]=Vector2.new(value.X,value.Y) end end end
             else own.Storage='INVALID_CONFIG_IGNORED' end
         end
     end
     q.Power=engine.Power or q.Power;q.Angle=engine.Angle or q.Angle;q.ManualType=engine.ManualType or q.ManualType
+    q.Formula=engine.Formula or q.Formula
     for mode,value in pairs(options.Leads or {}) do assert(defaults[mode] and lead(value),'Invalid lead settings');own.leads[mode]=Vector2.new(value.X,value.Y) end
     function own.Save()
         if engine.Persist==false then own.Storage='DISABLED';return true end
         if type(read)~='function' or type(write)~='function' then own.Storage='MEMORY_ONLY';return true end
-        local data={Schema=1,Provider=A.Version,Power=q.Power,Angle=q.Angle,ManualType=q.ManualType,Leads={}}
+        local data={Schema=1,Provider=A.Version,Power=q.Power,Angle=q.Angle,ManualType=q.ManualType,Formula=q.Formula,PracticeMode=q.PracticeMode,PracticeArc=q.PracticeArc,Leads={}}
         for mode,value in pairs(own.leads) do data.Leads[mode]={X=value.X,Y=value.Y} end
         local ok=pcall(function() local text=codec:JSONEncode(data);assert(#text<=16384);write(filename,text);assert(read(filename)==text,'Readback failed') end)
         own.Storage=ok and 'SAVED' or 'WRITE_FAILED_MEMORY_RETAINED';return ok
@@ -60,6 +65,9 @@ function A.New(context,player,physics)
         if field=='Power' then if not finite(value) or value<1 or value>95 then return false end
         elseif field=='Angle' then if not finite(value) or value<=0 or value>=89 then return false end
         elseif field=='ManualType' then if value~='Angle' and value~='Power' then return false end
+        elseif field=='PracticeMode' then if value~='Auto' and not defaults[value] then return false end
+        elseif field=='PracticeArc' then if value~='Low Arc' and value~='High Arc' then return false end
+        elseif field=='Formula' then if value~='Legacy' and value~='Coupled' then return false end
         else return false end
         q[field]=value;own.Save();return true
     end
@@ -105,16 +113,31 @@ function A.New(context,player,physics)
         return found~=nil
     end
     function own.selector() return q.Locked and q.LockedOnto or nil end
+    -- Shared numerical request construction; no state mutation, input or transport.
+    function own.Preview(model,mode,overrides)
+        if stopped then return nil,'STOPPED' end
+        local mine=player.Character
+        local head=mine and mine:FindFirstChild('Head')
+        local th=model and model:FindFirstChild('Head');local root=model and model:FindFirstChild('HumanoidRootPart')
+        if not head or not th or not root or not defaults[mode] then return nil,'POSE_UNAVAILABLE' end
+        overrides=overrides or {};local l=own.leads[mode]
+        local solve=q.Formula=='Legacy' and physics.LegacySolve or physics.Solve
+        assert(type(solve)=='function','Configured formula unavailable')
+        local mineRoot=mine:FindFirstChild('HumanoidRootPart')
+        local shot,reason=solve({Head=head.Position,Root=mineRoot and mineRoot.Position,Target=th.Position,TargetRoot=root.Position,Mode=mode,
+            Velocity=root.AssemblyLinearVelocity,Ping=player:GetNetworkPing(),AutoCorrect=q.AutoCorrect,PreferHighArc=q.PreferHighArc,
+            Input=q.ManualType=='Angle' and (overrides.Angle or q.Angle) or q.Power,
+            LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=overrides.ManualType or (q.Formula=='Coupled' and (mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType),
+            Power=overrides.Power or ((mode=='Bullet' or mode=='Fit') and 95 or q.Power),Angle=overrides.Angle or q.Angle})
+        if shot then shot.launchHead=head.Position;shot.Mode=mode end
+        return shot,reason
+    end
     function own.solve(input,mode)
         if stopped then return nil end
         local model=player.Character;local target=q.LockedOnto
         local head=model and model:FindFirstChild('Head');local th=target and target:FindFirstChild('Head');local root=target and target:FindFirstChild('HumanoidRootPart')
         if not head or not th or not root or not defaults[mode] then own.LastError='POSE_UNAVAILABLE';return nil end
-        local l=own.leads[mode];local ping=player:GetNetworkPing()
-        local manual=(mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType
-        local shot,reason=physics.Solve({Head=head.Position,Target=th.Position,Velocity=root.AssemblyLinearVelocity,Ping=ping,
-            LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=manual,Power=(mode=='Bullet' or mode=='Fit') and 95 or q.Power,
-            Angle=q.ManualType=='Angle' and input or q.Angle})
+        local shot,reason=own.Preview(target,mode,{Angle=q.ManualType=='Angle' and input or q.Angle})
         own.LastError=reason or 'NONE';own.LastShot=shot
         if not shot then return nil end
         return Vector3.new(shot.Velocity.X,0,shot.Velocity.Z).Unit,shot.Origin,shot.Arrival,shot.Power,shot.Time,
@@ -122,7 +145,7 @@ function A.New(context,player,physics)
     end
     function own.GetReport()
         return A.Version..'|PROVIDER=PELICAN_INDEPENDENT|STATE='..own.StateStatus..'|STATE_VISITED='..own.StateVisited
-            ..'|STORAGE='..own.Storage..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
+            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
     end
     function own.ReadBall()
         if stopped then return nil,'STOPPED' end
@@ -135,7 +158,8 @@ function A.New(context,player,physics)
             local handle=child:FindFirstChild('Handle');local remote=handle and handle:FindFirstChild('RemoteEvent')
             if is(remote,'RemoteEvent') then if found then return nil,'AMBIGUOUS_EQUIPPED_BALL' end;found={tool=child,remote=remote,model=model,head=head,root=root,hum=hum} end
         end end
-        return found,found and nil or 'WAIT_EQUIPPED_BALL'
+        if found then return found end
+        return nil,'WAIT_EQUIPPED_BALL'
     end
     local attempts=setmetatable({},{__mode='k'})
     function own.Send(ball,shot,epoch,practice)

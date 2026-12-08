@@ -7,6 +7,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 BEGIN, END = '-- BEGIN GENERATED PLATFORM\n', '-- END GENERATED PLATFORM\n'
 CORE_BEGIN, CORE_END = '-- BEGIN GENERATED FF3 ENGINE\n', '-- END GENERATED FF3 ENGINE\n'
+PLAN_BEGIN, PLAN_END = '-- BEGIN GENERATED PRACTICE PLANNER\n', '-- END GENERATED PRACTICE PLANNER\n'
 TARGETS = ['loader.lua', 'games/ff3/auto_qb.lua', 'games/ff3/practice.lua',
            'games/ff3/mobile_jump.lua',
            'games/threshold/init.lua', 'games/threshold/farm.lua',
@@ -34,10 +35,12 @@ def generated():
         old = (ROOT / path).read_text(encoding='utf-8')
         body = re.sub(re.escape(BEGIN) + r'.*?' + re.escape(END), '', old, count=1, flags=re.S)
         body = re.sub(re.escape(CORE_BEGIN) + r'.*?' + re.escape(CORE_END), '', body, count=1, flags=re.S)
+        body = re.sub(re.escape(PLAN_BEGIN) + r'.*?' + re.escape(PLAN_END), '', body, count=1, flags=re.S)
         if path in ('games/ff3/auto_qb.lua', 'games/ff3/practice.lua'):
             forbidden = re.search(r'\b(getconnections|getupvalues?|getconstants|setupvalue|hookfunction|hookmetamethod)\s*\(', body)
             if forbidden: raise SystemExit(f'{path} reintroduced forbidden third-party introspection: {forbidden[1]}')
-        result[path] = block + (core if path in ('games/ff3/auto_qb.lua', 'games/ff3/practice.lua') else '') + body.rstrip() + '\n'
+        planner = PLAN_BEGIN + 'local PelicanPracticePlanner = (function()\n' + (ROOT / 'games/ff3/practice_planner.lua').read_text(encoding='utf-8').rstrip() + '\nend)()\n' + PLAN_END if path == 'games/ff3/practice.lua' else ''
+        result[path] = block + (core if path in ('games/ff3/auto_qb.lua', 'games/ff3/practice.lua') else '') + planner + body.rstrip() + '\n'
     probe = 'diagnostics/ff3_engine_probe.lua'
     body = (ROOT / probe).read_text(encoding='utf-8')
     body = re.sub(re.escape(CORE_BEGIN) + r'.*?' + re.escape(CORE_END), '', body, count=1, flags=re.S)

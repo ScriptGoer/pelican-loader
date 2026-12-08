@@ -33,7 +33,8 @@ def main():
         subprocess.run([compiler,'--null',str(path)],check=True)
     assert len(embedded)==2
     lines=['local Mock = (function()\n'+(ROOT/'tests/mock_roblox.lua').read_text(encoding='utf-8')+'\nend)()',
-           'local UI = (function()\n'+(ROOT/'shared/platform.lua').read_text(encoding='utf-8')+'\nend)()', 'local Sources = {}']
+           'local UI = (function()\n'+(ROOT/'shared/platform.lua').read_text(encoding='utf-8')+'\nend)()',
+           'local LegacyCases = (function()\n'+(ROOT/'tests/legacy_cases.lua').read_text(encoding='utf-8')+'\nend)()', 'local Sources = {}']
     for p in release:
         lines.append('Sources[ '+literal(p.relative_to(ROOT).as_posix())+' ] = '+literal(p.read_text(encoding='utf-8')))
     spec=(ROOT/'tests/spec.lua').read_text(encoding='utf-8')
