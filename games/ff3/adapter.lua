@@ -124,7 +124,7 @@ function A.New(context,player,physics)
         local solve=q.Formula=='Legacy' and physics.LegacyValidated or physics.Solve
         assert(type(solve)=='function','Configured formula unavailable')
         local mineRoot=mine:FindFirstChild('HumanoidRootPart')
-        local shot,reason=solve({Head=head.Position,Root=mineRoot and mineRoot.Position,Target=th.Position,TargetRoot=root.Position,Mode=mode,
+        local shot,reason=solve({Head=head.Position,Root=mineRoot and mineRoot.Position,Target=th.Position,TargetRoot=root.Position,Mode=mode,LaunchModel='Native',
             Velocity=root.AssemblyLinearVelocity,Ping=player:GetNetworkPing(),AutoCorrect=q.AutoCorrect,PreferHighArc=q.PreferHighArc,
             Input=q.ManualType=='Angle' and (overrides.Angle or q.Angle) or q.Power,
             LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=overrides.ManualType or (q.Formula=='Coupled' and (mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType),
@@ -149,7 +149,7 @@ function A.New(context,player,physics)
     end
     function own.GetReport()
         return A.Version..'|PROVIDER=PELICAN_INDEPENDENT|STATE='..own.StateStatus..'|STATE_VISITED='..own.StateVisited
-            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|LEGACY_CORRECTIONS='..own.Corrections
+            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|LAUNCH_MODEL=NATIVE_HEAD_PLUS_5_DIRECTION|LEGACY_CORRECTIONS='..own.Corrections
             ..'|RAW_RESIDUAL='..own.LastRawResidual..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
     end
     function own.ReadBall()
@@ -177,7 +177,7 @@ function A.New(context,player,physics)
         if not packet then return false,why end
         if not shot.launchHead or (current.head.Position-shot.launchHead).Magnitude>.5 then return false,'LAUNCH_POSE_CHANGED' end
         attempts[ball.tool]=epoch
-        local ok=pcall(function() ball.remote:FireServer(table.unpack(packet,1,5)) end)
+        local ok=pcall(function() ball.remote:FireServer(table.unpack(packet,1,packet.n)) end)
         return ok,ok and 'API_ACCEPTED_UNCONFIRMED' or 'AMBIGUOUS_NO_RETRY'
     end
     function own.Stop() stopped=true;q.Locked=false;q.LockedOnto=nil;q.LockedOntoName=nil;own.state=nil;return true end
@@ -205,13 +205,16 @@ function A.ObserveReceipt(r,now)
     end
     return r.State
 end
-function A.Packet(shot,practice)
+function A.Packet(shot,_practice)
     if type(shot)~='table' then return nil,'INVALID_SHOT' end
+    local head=shot.launchHead
+    if head==nil then return nil,'LAUNCH_HEAD_REQUIRED' end
     local origin,velocity,power=shot.origin or shot.Origin,shot.velocity or shot.Velocity,shot.power or shot.Power
-    local function v(x) return (typeof(x)=='Vector3' or type(x)=='table') and finite(x.X) and finite(x.Y) and finite(x.Z) end
+    local function v(x) return typeof(x)=='Vector3' and finite(x.X) and finite(x.Y) and finite(x.Z) end
+    if typeof(head)~='Vector3' or not v(head) then return nil,'INVALID_LAUNCH_HEAD' end
     if not v(origin) or not v(velocity) or not finite(power) or power<1 or power>95 or math.abs(velocity.Magnitude-power)>.01 then return nil,'INVALID_TRAJECTORY' end
-    local unit=velocity.Unit
-    local flag=1;if practice then flag=false end
-    return {'Clicked',origin-unit*5+(practice and Vector3.new(0,0,0) or Vector3.new(70000000,0,0)),origin+unit*10000,power,flag}
+    -- Native football request: identical geometry and arity in both contexts.
+    -- Place-specific readiness belongs to Send, never an origin offset or flag.
+    return table.pack('Clicked',head,head+velocity.Unit*10000,power)
 end
 return A

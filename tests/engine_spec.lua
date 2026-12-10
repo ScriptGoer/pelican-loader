@@ -130,12 +130,62 @@ test('owned settings persist, honor explicit overrides and do not store arming',
     local b=Adapter.New({FF3Options={Engine={Power=90}}},s.services.Players.LocalPlayer,Ballistics)
     assert(b.q.Power==90 and b.leads.Fit.X==5 and b.leads.Fit.Y==6);assert(not b.SetLead('Fit',0/0,6));b.Stop()
 end)
-test('live/practice packet conventions are explicit and preserve false argument five',function()
-    setup('Desktop');local shot=trajectory(request());local live=assert(Adapter.Packet(shot,false));local practice=assert(Adapter.Packet(shot,true))
-    assert(live[1]=='Clicked' and live[5]==1 and practice[5]==false)
-    assert((live[2]-practice[2]-Vector3.new(70000000,0,0)).Magnitude<.0001)
-    assert((live[3]-shot.Origin-shot.Velocity.Unit*10000).Magnitude<.0001)
+test('native packet rejects plain trajectory tables without throwing before dispatch',function()
+    setup('Desktop');local r=request();local shot=trajectory(r);shot.launchHead=r.Head
+    for _,field in ipairs({'Origin','Velocity'}) do
+        local bad=table.clone(shot);bad[field]={X=1,Y=2,Z=3}
+        local ok,packet,reason=pcall(Adapter.Packet,bad,false)
+        assert(ok and packet==nil and reason=='INVALID_TRAJECTORY')
+    end
 end)
+test('live and practice serialize the same native four-argument request',function()
+    setup('Desktop');local r=request();local shot=trajectory(r);shot.launchHead=r.Head
+    local live=assert(Adapter.Packet(shot,false));local practice=assert(Adapter.Packet(shot,true))
+    assert(live.n==4 and practice.n==4 and live[1]=='Clicked' and practice[1]=='Clicked' and live[5]==nil and practice[5]==nil)
+    assert((live[2]-r.Head).Magnitude<.0001 and (practice[2]-live[2]).Magnitude<.0001)
+    assert((live[3]-r.Head-shot.Velocity.Unit*10000).Magnitude<.0001 and (practice[3]-live[3]).Magnitude<.0001)
+    assert(live[4]==shot.Power and practice[4]==live[4])
+end)
+for _,practice in ipairs({false,true}) do
+    test((practice and 'practice' or 'live')..' Send satisfies an independent native-contract acceptor',function()
+        local s,me,wr,tool,remote=scene();local a=Adapter.New({FF3Options={Engine={Persist=false}}},me,Ballistics)
+        assert(a.RefreshState());local ball=assert(a.ReadBall())
+        local shot=trajectory(request());shot.launchHead=ball.head.Position
+        local accepted,received=0,nil
+        function remote:FireServer(...)
+            local args=table.pack(...)
+            assert(args.n==4,'Native request requires exactly four arguments')
+            assert(args[1]=='Clicked' and typeof(args[2])=='Vector3' and typeof(args[3])=='Vector3')
+            assert((args[2]-ball.head.Position).Magnitude<.0001,'Request must originate at the sampled head')
+            local direction=args[3]-args[2]
+            assert(direction.Magnitude>9999 and direction.Magnitude<10001,'Expected distant aim point')
+            assert(direction.Unit:Dot(shot.Velocity.Unit)>.99999,'Aim direction changed during serialization')
+            assert(args[4]==shot.Power and args[4]>=1 and args[4]<=95)
+            received=args;accepted=accepted+1
+        end
+        assert(a.Send(ball,shot,1,practice));assert(accepted==1 and received.n==4)
+        assert(not a.Send(ball,shot,1,practice) and accepted==1,'A possession must not dispatch twice')
+        assert(a.Stop())
+    end)
+    test((practice and 'practice' or 'live')..' Send rejects missing invalid or stale launch heads before dispatch',function()
+        local s,me,wr,tool,remote,packets=scene();local a=Adapter.New({FF3Options={Engine={Persist=false}}},me,Ballistics)
+        assert(a.RefreshState());local ball=assert(a.ReadBall());local shot=trajectory(request())
+        local ok,why=a.Send(ball,shot,1,practice)
+        assert(not ok and why=='LAUNCH_HEAD_REQUIRED' and #packets==0)
+        for _,head in ipairs({false,'head',{X=0,Y=6,Z=0},Vector3.new(0/0,6,0),Vector3.new(math.huge,6,0)}) do
+            shot.launchHead=head;ok,why=a.Send(ball,shot,1,practice)
+            assert(not ok and why=='INVALID_LAUNCH_HEAD' and #packets==0)
+        end
+        shot.launchHead=ball.head.Position
+        ball.head.Position=ball.head.Position+Vector3.new(1,0,0)
+        ok,why=a.Send(ball,shot,1,practice)
+        assert(not ok and why=='LAUNCH_POSE_CHANGED' and #packets==0)
+        -- Rejected preflight validation must not consume the dispatch epoch.
+        shot=trajectory(request({Head=ball.head.Position}));shot.launchHead=ball.head.Position
+        assert(a.Send(ball,shot,1,practice) and #packets==1 and packets[1].n==4)
+        assert(a.Stop())
+    end)
+end
 test('transport rejects duplicate possession, stale launch pose and stopped owner',function()
     local s,me,wr,tool,remote,packets=scene();local a=Adapter.New({},me,Ballistics);assert(a.RefreshState())
     local shot=trajectory(request());shot.launchHead=me.Character:FindFirstChild('Head').Position
@@ -167,7 +217,7 @@ for _,mode in ipairs({'Desktop','Mobile'}) do
         if mode=='Mobile' then s.input.GetPlatform=function() return Enum.Platform.IOS end;s.input.TouchEnabled=true end
         local c=assert(loadstring(Sources['games/ff3/practice.lua']))({UI={Persist=false},FF3Options={Engine={Persist=false}},RegisterCleanup=function() end})
         assert(c.Select(wr.Character));assert(c.Preview());assert(#packets==0)
-        assert(c.Throw());assert(packets[1][5]==false and #packets==1);assert(not c.Throw());assert(#packets==1)
+        assert(c.Throw());assert(packets[1].n==4 and #packets==1);assert(not c.Throw());assert(#packets==1)
         assert(c.Stop('TEST'));assert(Mock.connections()==0)
     end)
 end
@@ -202,7 +252,7 @@ end
 test('maintained legacy live entry delegates to the independent controller',function()
     local s,me,wr,tool,remote,packets=scene()
     local c=assert(loadstring(Sources['games/ff3/live.lua']))({SourceMode='BUNDLED',Sources=Sources,UI={Persist=false},FF3Options={History={Enabled=false},Engine={Persist=false}}})
-    assert(c.Version=='PELICAN_FF3_V29');contains(c.GetReport(),'YUNA_DEPENDENCY|NONE')
+    assert(c.Version=='PELICAN_FF3_V30');contains(c.GetReport(),'YUNA_DEPENDENCY|NONE')
     assert(#game.Fetches==0 and #packets==0 and c.Stop('TEST') and Mock.connections()==0)
 end)
 local function advance(s,seconds)
@@ -217,7 +267,7 @@ for _,mode in ipairs({'Desktop','Mobile'}) do
     test(mode..' built-in AUTO starts off, chooses a type, deduplicates, and rearms on reequip',function()
         local s,me,wr,tool,remote,packets=scene();local c=practice(s,mode)
         advance(s,2);assert(#packets==0 and not c.Automation.Enabled)
-        assert(c.SetAuto(true));advance(s,2);assert(#packets==1 and packets[1][5]==false,c.GetReport())
+        assert(c.SetAuto(true));advance(s,2);assert(#packets==1 and packets[1].n==4,c.GetReport())
         assert(c.Automation.LastMode=='Bullet' and c.Automation.LastReason=='LEGACY_DIRECTION_RULE')
         advance(s,3);assert(#packets==1)
         tool.Parent=nil;advance(s,.2);tool.Parent=me.Character;advance(s,2);assert(#packets==2,c.GetReport())

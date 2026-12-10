@@ -21,6 +21,8 @@ function B.Solve(r)
     local power,angle=r.Power or 95,r.Angle or 45
     local lx,ly=r.LeadX or 0,r.LeadY or 0
     local horizon=r.MaxFlight or 8
+    local launchModel=r.LaunchModel or 'Legacy'
+    if launchModel~='Legacy' and launchModel~='Native' then return nil,'INVALID_LAUNCH_MODEL' end
     if r.ManualType~=nil and r.ManualType~='Power' and r.ManualType~='Angle' then return nil,'INVALID_SETTINGS' end
     if not finite(g) or g<=0 or g>1000 or not finite(ping) or ping<0 or ping>1
         or not finite(power) or power<1 or power>95 or not finite(angle) or angle<=0 or angle>=89.9
@@ -43,6 +45,23 @@ function B.Solve(r)
     local function sample(t,full)
         evaluations=evaluations+1
         local x,z=tx+vx*(t+ping)+leadX,tz+vz*(t+ping)+leadZ
+        if launchModel=='Native' then
+            local qx,qy,qz=x-hx,targetY-hy+g*t*t*.5,z-hz
+            local length=math.sqrt(qx*qx+qy*qy+qz*qz)
+            if length<=5 then return nil end
+            local ux,uy,uz=qx/length,qy/length,qz/length
+            local magnitude=(length-5)/t
+            local pitch=math.atan2(qy,math.sqrt(qx*qx+qz*qz))
+            if not full then return magnitude,pitch end
+            local origin=Vector3.new(hx+ux*5,hy+uy*5,hz+uz*5)
+            local velocity=Vector3.new(ux*magnitude,uy*magnitude,uz*magnitude)
+            local arrival=origin+velocity*t-Vector3.new(0,.5*g*t*t,0)
+            local residual=(arrival-Vector3.new(x,targetY,z)).Magnitude
+            if residual>.001 then return nil end
+            return {Origin=origin,Velocity=velocity,Arrival=arrival,Time=t,Power=magnitude,
+                Aimpoint=Vector3.new(x,ty,z),Pitch=pitch,Residual=residual,Gravity=g,
+                Evaluations=evaluations,Version=B.Version,LaunchModel='Native'}
+        end
         local ux,uy,uz=norm(x-bx,targetY-by,z-bz)
         if not ux then return nil end
         local ox,oy,oz=bx+ux*5,by+uy*5,bz+uz*5

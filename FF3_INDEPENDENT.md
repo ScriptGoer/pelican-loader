@@ -1,11 +1,16 @@
-# FF3 V29: independent Pelican engine
+# FF3 V30: independent Pelican engine
 
-**Current release: V29.** See [the auto-throw correction](FF3_V29_AUTOTHROW_FIX.md)
+**V30 supersedes the historical packet/launch conventions below.** Both contexts
+use the observed native four-argument request and active previews solve the
+measured head-plus-five-direction launch geometry. [Current behavior, tests and
+remaining main-match verification](FF3_V30_NATIVE_TRANSPORT.md).
+
+V29 introduced [the auto-throw correction](FF3_V29_AUTOTHROW_FIX.md)
 for MOD/TRUST-only controls, validated Legacy output, launch receipts and restored
 MISS / BAD THROW buttons. V28 numerical-output notes below are historical where
-superseded. The current suite passes 137 tests and compiles 23 release chunks.
+superseded. The current V30 suite passes 151 tests and compiles 23 release chunks.
 
-V29 is published on `main` through merged PRs #2 and #3. Use the normal
+V30 is published on `main`, building on merged PRs #2 and #3. Use the normal
 `main/loader.lua` loadstring. Stop/reexecute an already-running V26 instance:
 repository updates do not replace a controller already loaded in memory. The
 review branch `ff3-independent-v27` remains available for history. This release

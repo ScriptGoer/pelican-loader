@@ -39,6 +39,8 @@ def generated():
         if path in ('games/ff3/auto_qb.lua', 'games/ff3/practice.lua'):
             forbidden = re.search(r'\b(getconnections|getupvalues?|getconstants|setupvalue|hookfunction|hookmetamethod)\s*\(', body)
             if forbidden: raise SystemExit(f'{path} reintroduced forbidden third-party introspection: {forbidden[1]}')
+            if re.search(r'\b70000000\b|table\.unpack\(packet,\s*1,\s*5\)', body):
+                raise SystemExit(f'{path} reintroduced the obsolete shifted/five-argument transport')
         planner = PLAN_BEGIN + 'local PelicanPracticePlanner = (function()\n' + (ROOT / 'games/ff3/practice_planner.lua').read_text(encoding='utf-8').rstrip() + '\nend)()\n' + PLAN_END if path == 'games/ff3/practice.lua' else ''
         result[path] = block + (core if path in ('games/ff3/auto_qb.lua', 'games/ff3/practice.lua') else '') + planner + body.rstrip() + '\n'
     probe = 'diagnostics/ff3_engine_probe.lua'

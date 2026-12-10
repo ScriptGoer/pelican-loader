@@ -1,6 +1,6 @@
 # FF3 Auto QB: adaptive Bullet power and retained history
 
-**Current release: V28 independent engine.** Use [FF3_FORMULA.md](FF3_FORMULA.md) for the default Legacy calculation, retained main-game automatic mode comparison, built-in practice AUTO and current tests. [FF3_INDEPENDENT.md](FF3_INDEPENDENT.md) covers setup, owned settings, packet/validation limits and the passive probe. The V26 mechanics and test counts below are historical; their Yuna dependency does not apply to the current engine.
+**Current release: V30 independent engine.** Use [FF3_V30_NATIVE_TRANSPORT.md](FF3_V30_NATIVE_TRANSPORT.md) for native transport/geometry, retained main-game automatic mode comparison, real-client launch evidence and remaining validation. [FF3_INDEPENDENT.md](FF3_INDEPENDENT.md) covers setup, owned settings and the passive probe. The V26 mechanics and test counts below are historical; their Yuna dependency does not apply to the current engine.
 
 Loader V3 adds a [native desktop/mobile interface](PLATFORM_SUPPORT.md) around these mechanics. Desktop controls start expanded; mobile controls remain foldable. **STOP** ends the session, **RELOAD** or F6 requests confirmed teardown/reload, and F8 copies the report. Position references below describe the historical compact layout; use the same named controls in the new panel.
 

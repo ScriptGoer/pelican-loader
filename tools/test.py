@@ -40,7 +40,8 @@ def main():
     spec=(ROOT/'tests/spec.lua').read_text(encoding='utf-8')
     marker="if active then active.pg:Destroy() end\nassert(Mock.connections()==0,'Leaked test/runtime listeners')"
     assert marker in spec
-    spec=spec.replace(marker,(ROOT/'tests/engine_spec.lua').read_text(encoding='utf-8')+'\n'+marker)
+    spec=spec.replace(marker,(ROOT/'tests/engine_spec.lua').read_text(encoding='utf-8')+'\n'+
+                      (ROOT/'tests/native_geometry_spec.lua').read_text(encoding='utf-8')+'\n'+marker)
     lines.append(spec)
     runner=out/'controlled.lua';runner.write_text('\n'.join(lines),encoding='utf-8')
     subprocess.run([luau,str(runner)],check=True)

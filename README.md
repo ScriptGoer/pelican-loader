@@ -1,18 +1,22 @@
 # Pelican multi-game loader
 
+**Current release: V30.** [Native four-argument transport, measured launch
+geometry, independent QB behavior and live verification](FF3_V30_NATIVE_TRANSPORT.md).
+The main/practice serialization discrepancy is removed; 151 controlled tests pass.
+
 **V29 update:** [MOD/TRUST only, corrected Legacy predictions, launch receipts,
 and restored MISS / BAD THROW feedback](FF3_V29_AUTOTHROW_FIX.md). SAFE preferences
 migrate to MOD. A local request is reported separately from an observed launch.
 
-**FF3 V29 is independent of Yuna.** Pelican owns its solver, settings and built-in practice automation. The default Legacy formula reproduces the old native calculation; TYPE Auto uses its directional Low Arc/High Arc selection rule. Main retains its coverage-driven automatic selection. [Formula, controls and tests](FF3_FORMULA.md) · [Architecture and compatibility limits](FF3_INDEPENDENT.md). The V26 integration notes below are historical; current instructions take precedence.
+**FF3 V30 is independent of Yuna.** Pelican owns its solver, settings and built-in practice automation. The default Legacy mode retains historical lead/type rules with a validated native launch model; TYPE Auto uses its directional Low Arc/High Arc selection rule. Main retains its coverage-driven automatic selection. [Formula, controls and tests](FF3_FORMULA.md) · [Architecture and compatibility limits](FF3_INDEPENDENT.md). The V26 integration notes below are historical; current instructions take precedence.
 
 **Native PC and mobile interface:** Loader V3 detects the device, provides mouse/keyboard desktop panels and responsive touch panels, and shares the same game logic. Desktop supports dragging, resizing, wheel scrolling, PgUp to hide/show the GUI, F8 report copy, and Auto QB F6 reload. Window preferences are stored separately per platform. [Controls, configuration, architecture, tests and device validation limits](PLATFORM_SUPPORT.md).
 
 One entry point automatically selects FF3 or Threshold from observed PlaceIds.
 
-V29 is published on `main`. Stop/reexecute any already-running V26 instance to
+V30 is published on `main`. Stop/reexecute any already-running V26 instance to
 replace its old Yuna-dependent controller; a running script does not update when
-the repository changes. Current FF3 reports identify V29 and `YUNA_DEPENDENCY|NONE`.
+the repository changes. Current FF3 reports identify V30 and `YUNA_DEPENDENCY|NONE`.
 The `true` argument below bypasses a stale executor HTTP cache. Reload, competitive
 startup and Threshold continuation also fetch the selected loader without that cache.
 
@@ -22,8 +26,8 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/ScriptGoer/pelican-lo
 
 | Game/place | Route | Pinned release |
 |---|---|---|
-| FF3 live `82866880824588` | Casual Auto QB; LOS/movement gates and blacklist | V29 independent |
-| FF3 practice `81310542478972` | Built-in AUTO; automatic or fixed throw type | V29 independent |
+| FF3 live `82866880824588` | Casual Auto QB; LOS/movement gates and blacklist | V30 independent |
+| FF3 practice `81310542478972` | Built-in AUTO; automatic or fixed throw type | V30 independent |
 | Threshold lobby `78453398695059` | Opt-in feature menu | Threshold V1 + cleanup fix (`79bade9`) |
 | Threshold Chase `129085487311457` | Same menu; Eli/Scrow phase-aware features | Threshold V1 + cleanup fix (`79bade9`) |
 

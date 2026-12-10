@@ -1,5 +1,8 @@
 # V29: MOD/TRUST, validated legacy predictions and throw feedback
 
+Historical V29 notes. [V30](FF3_V30_NATIVE_TRANSPORT.md) replaces the legacy
+transport with the observed native request and corrects the active launch model.
+
 The supplied V28 report recorded one locally accepted automatic request while
 SAFE was active, followed by a switch to MOD. Its final gate was
 WAIT_EQUIPPED_BALL. The user reported that the automatic request left the ball in

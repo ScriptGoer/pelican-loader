@@ -1,5 +1,10 @@
 # Pelican Loader V3: native PC and mobile interfaces
 
+**V30 native transport correction:** the shared four-argument request replaces
+the obsolete Yuna-specific packet; active previews use measured native launch
+geometry. 151 controlled tests pass and a bounded real practice AUTO test
+observed two launches from two attempts. [Release details and limits](FF3_V30_NATIVE_TRANSPORT.md).
+
 **V29:** MOD/TRUST replaces SAFE/MOD/TRUST; Legacy previews correct their final
 interception without relaxing endpoint checks; accepted requests receive passive
 launch receipts; MISS and BAD THROW annotate the latest automatic attempt.

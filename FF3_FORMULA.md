@@ -1,5 +1,9 @@
 # FF3 V28: legacy formula and built-in practice automation
 
+**Current V30:** active previews use the measured native launch geometry and
+native request contract. [Transport/geometry correction and verification](FF3_V30_NATIVE_TRANSPORT.md).
+The old offsets and packet conventions below describe the historical reference.
+
 **V29 supersedes active Legacy output:** raw reference arithmetic is retained,
 while live/practice previews reconcile the same lead/launch convention with a
 consistent final interception. [Current correction, risk choices, feedback and

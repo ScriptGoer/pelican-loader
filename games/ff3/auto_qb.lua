@@ -347,6 +347,8 @@ function B.Solve(r)
     local power,angle=r.Power or 95,r.Angle or 45
     local lx,ly=r.LeadX or 0,r.LeadY or 0
     local horizon=r.MaxFlight or 8
+    local launchModel=r.LaunchModel or 'Legacy'
+    if launchModel~='Legacy' and launchModel~='Native' then return nil,'INVALID_LAUNCH_MODEL' end
     if r.ManualType~=nil and r.ManualType~='Power' and r.ManualType~='Angle' then return nil,'INVALID_SETTINGS' end
     if not finite(g) or g<=0 or g>1000 or not finite(ping) or ping<0 or ping>1
         or not finite(power) or power<1 or power>95 or not finite(angle) or angle<=0 or angle>=89.9
@@ -369,6 +371,23 @@ function B.Solve(r)
     local function sample(t,full)
         evaluations=evaluations+1
         local x,z=tx+vx*(t+ping)+leadX,tz+vz*(t+ping)+leadZ
+        if launchModel=='Native' then
+            local qx,qy,qz=x-hx,targetY-hy+g*t*t*.5,z-hz
+            local length=math.sqrt(qx*qx+qy*qy+qz*qz)
+            if length<=5 then return nil end
+            local ux,uy,uz=qx/length,qy/length,qz/length
+            local magnitude=(length-5)/t
+            local pitch=math.atan2(qy,math.sqrt(qx*qx+qz*qz))
+            if not full then return magnitude,pitch end
+            local origin=Vector3.new(hx+ux*5,hy+uy*5,hz+uz*5)
+            local velocity=Vector3.new(ux*magnitude,uy*magnitude,uz*magnitude)
+            local arrival=origin+velocity*t-Vector3.new(0,.5*g*t*t,0)
+            local residual=(arrival-Vector3.new(x,targetY,z)).Magnitude
+            if residual>.001 then return nil end
+            return {Origin=origin,Velocity=velocity,Arrival=arrival,Time=t,Power=magnitude,
+                Aimpoint=Vector3.new(x,ty,z),Pitch=pitch,Residual=residual,Gravity=g,
+                Evaluations=evaluations,Version=B.Version,LaunchModel='Native'}
+        end
         local ux,uy,uz=norm(x-bx,targetY-by,z-bz)
         if not ux then return nil end
         local ox,oy,oz=bx+ux*5,by+uy*5,bz+uz*5
@@ -695,7 +714,7 @@ function A.New(context,player,physics)
         local solve=q.Formula=='Legacy' and physics.LegacyValidated or physics.Solve
         assert(type(solve)=='function','Configured formula unavailable')
         local mineRoot=mine:FindFirstChild('HumanoidRootPart')
-        local shot,reason=solve({Head=head.Position,Root=mineRoot and mineRoot.Position,Target=th.Position,TargetRoot=root.Position,Mode=mode,
+        local shot,reason=solve({Head=head.Position,Root=mineRoot and mineRoot.Position,Target=th.Position,TargetRoot=root.Position,Mode=mode,LaunchModel='Native',
             Velocity=root.AssemblyLinearVelocity,Ping=player:GetNetworkPing(),AutoCorrect=q.AutoCorrect,PreferHighArc=q.PreferHighArc,
             Input=q.ManualType=='Angle' and (overrides.Angle or q.Angle) or q.Power,
             LeadX=l.X,LeadY=l.Y,Gravity=28,ManualType=overrides.ManualType or (q.Formula=='Coupled' and (mode=='Bullet' or mode=='Fit') and 'Power' or q.ManualType),
@@ -720,7 +739,7 @@ function A.New(context,player,physics)
     end
     function own.GetReport()
         return A.Version..'|PROVIDER=PELICAN_INDEPENDENT|STATE='..own.StateStatus..'|STATE_VISITED='..own.StateVisited
-            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|LEGACY_CORRECTIONS='..own.Corrections
+            ..'|STORAGE='..own.Storage..'|FORMULA='..q.Formula..'|LAUNCH_MODEL=NATIVE_HEAD_PLUS_5_DIRECTION|LEGACY_CORRECTIONS='..own.Corrections
             ..'|RAW_RESIDUAL='..own.LastRawResidual..'|SOLVER_ERROR='..own.LastError..'|YUNA_READS=0|YUNA_WRITES=0'
     end
     function own.ReadBall()
@@ -748,7 +767,7 @@ function A.New(context,player,physics)
         if not packet then return false,why end
         if not shot.launchHead or (current.head.Position-shot.launchHead).Magnitude>.5 then return false,'LAUNCH_POSE_CHANGED' end
         attempts[ball.tool]=epoch
-        local ok=pcall(function() ball.remote:FireServer(table.unpack(packet,1,5)) end)
+        local ok=pcall(function() ball.remote:FireServer(table.unpack(packet,1,packet.n)) end)
         return ok,ok and 'API_ACCEPTED_UNCONFIRMED' or 'AMBIGUOUS_NO_RETRY'
     end
     function own.Stop() stopped=true;q.Locked=false;q.LockedOnto=nil;q.LockedOntoName=nil;own.state=nil;return true end
@@ -776,14 +795,17 @@ function A.ObserveReceipt(r,now)
     end
     return r.State
 end
-function A.Packet(shot,practice)
+function A.Packet(shot,_practice)
     if type(shot)~='table' then return nil,'INVALID_SHOT' end
+    local head=shot.launchHead
+    if head==nil then return nil,'LAUNCH_HEAD_REQUIRED' end
     local origin,velocity,power=shot.origin or shot.Origin,shot.velocity or shot.Velocity,shot.power or shot.Power
-    local function v(x) return (typeof(x)=='Vector3' or type(x)=='table') and finite(x.X) and finite(x.Y) and finite(x.Z) end
+    local function v(x) return typeof(x)=='Vector3' and finite(x.X) and finite(x.Y) and finite(x.Z) end
+    if typeof(head)~='Vector3' or not v(head) then return nil,'INVALID_LAUNCH_HEAD' end
     if not v(origin) or not v(velocity) or not finite(power) or power<1 or power>95 or math.abs(velocity.Magnitude-power)>.01 then return nil,'INVALID_TRAJECTORY' end
-    local unit=velocity.Unit
-    local flag=1;if practice then flag=false end
-    return {'Clicked',origin-unit*5+(practice and Vector3.new(0,0,0) or Vector3.new(70000000,0,0)),origin+unit*10000,power,flag}
+    -- Native football request: identical geometry and arity in both contexts.
+    -- Place-specific readiness belongs to Send, never an origin offset or flag.
+    return table.pack('Clicked',head,head+velocity.Unit*10000,power)
 end
 return A
 end)()
@@ -795,14 +817,14 @@ end)()
 -- No closure discovery, getter replacement or third-party state writes.
 -- Catch windows and current server acceptance remain unverified in Roblox.
 local context = ... or {}
-local VERSION, KEY = 'PELICAN_FF3_V29', 'PELICAN_FF3_AUTO_QB'
+local VERSION, KEY = 'PELICAN_FF3_V30', 'PELICAN_FF3_AUTO_QB'
 local CFG = {Interval=.12, DiscoveryInterval=2, MaxRoster=64,
     Gravity=28,
     ThrowMargin=6, ThrowLane=4, Settle=0, MinPlayAge=0, MinDownfieldYards=6,
     MinMoveSpeed=2, MinMotionAge=.65, MotionWindow=.8, MinMotionTravel=2.4, FieldDiscoverySeconds=20, PlanCalls=6, PlanSeconds=.008, CacheAge=.36, SafeGap=.4, ReceiverSwitchYards=5}
 local Players, Run, Input = game:GetService('Players'), game:GetService('RunService'), game:GetService('UserInputService')
 local me = Players.LocalPlayer
-if not me or game.PlaceId ~= 82866880824588 then error('PELICAN V29 requires the observed FF3 live place') end
+if not me or game.PlaceId ~= 82866880824588 then error('PELICAN V30 requires the observed FF3 live place') end
 local env = type(getgenv)=='function' and getgenv() or _G
 local prior = env[KEY]
 if prior and (type(prior.Stop)~='function' or prior.Stop('REPLACED')~=true) then error('PELICAN: previous Auto QB cleanup failed') end
@@ -2238,7 +2260,7 @@ function controller.GetReport()
         'FIELD_WAIT_ARMED|'..tostring(fieldWaitSince~=nil),
         'FIELD_WAIT_ACTIVE_SECONDS|'..string.format('%.2f',fieldWaitSeconds),
         'ENGINE_MODE_OWNERSHIP|PROTECTED_SOLVE_ONLY; PELICAN_SETTINGS_RESTORED_BETWEEN_CALLS',
-        'RELEASE_VERSION|ff3-v29-launch-validation','MODE_SCOPE_ACTIVE|'..tostring(modeTransaction~=nil),
+        'RELEASE_VERSION|ff3-v30-native-transport','TRANSPORT_PROTOCOL|NATIVE_FOUR_ARGUMENTS','MODE_SCOPE_ACTIVE|'..tostring(modeTransaction~=nil),
         'MAG_TRIAL|'..tostring(controller.mag.enabled),'MAG_EXTRA_Y|'..tostring(controller.mag.extraY),
         'MAG_STATUS|'..controller.mag.status,
         'ADAPTIVE_ANGLE|'..tostring(controller.angle.enabled),'ADAPTIVE_ANGLE_STATUS|'..controller.angle.status,
@@ -2747,9 +2769,11 @@ function controller.ThrowAway()
             pending.outcome='CANCELLED_BEFORE_REQUEST';disposeAnimation();setGate('THROW_AWAY_CONTEXT_CHANGED');return false
         end
         local unit=best.velocity.Unit
+        local packet,packetReason=PelicanFF3.Packet({origin=origin,velocity=best.velocity,power=power,launchHead=origin},false)
+        if not packet then pending.outcome='CANCELLED_BEFORE_REQUEST';setGate(packetReason);return false end
         attempts=attempts+1;pending.outcome='REQUESTING'
         log('THROW_AWAY',string.format('manual power=95 angle=%.2f modeledExitY=%.2f exitT=%.3f grounding=UNVERIFIED',math.deg(best.angle),best.height,best.time))
-        local ok,err=pcall(function() local packet,why=PelicanFF3.Packet({origin=origin,velocity=best.velocity,power=power},false);assert(packet,why);ball.remote:FireServer(table.unpack(packet,1,5)) end)
+        local ok,err=pcall(function() ball.remote:FireServer(table.unpack(packet,1,packet.n)) end)
         controller.history.Shot({mode='MANUAL_HIGH_AWAY',power=power,origin=origin,velocity=best.velocity,time=best.time,arrival=best.point},nil,nil,ok and 'API_ACCEPTED_UNCONFIRMED' or 'AMBIGUOUS_NO_RETRY','MANUAL_AWAY')
         if ok then sent=sent+1;pending.outcome='API_ACCEPTED_UNCONFIRMED';setGate('THROW_AWAY_SENT_UNCONFIRMED')
         else ambiguous=ambiguous+1;pending.outcome='AMBIGUOUS_NO_RETRY';fatalError=clean(err);controller.Stop('REQUEST_AMBIGUOUS_NO_RETRY');return false end
@@ -4851,8 +4875,10 @@ local function releaseNow(ball,selected,defenders,now)
         setGate('QB_LAUNCH_POSE_CHANGED_REPLAN');return
     end
     local unit=shot.velocity.Unit
-    -- Readable live InputBegan request, exactly: Vector3.new(70000000) is X only.
+    -- Use the same observed native four-argument packet as practice.
     -- No retry: FireServer acceptance does not confirm a throw or server state.
+    local packet,packetReason=PelicanFF3.Packet(shot,false)
+    if not packet then setGate(packetReason);return end
     usedTools[ball.tool]=possession.epoch; attempts=attempts+1
     pending={tool=ball.tool,model=ball.model,target=selected.player.Name,mode=shot.mode,at=now,outcome='REQUESTING',source='AUTO_QB',receipt=PelicanFF3.NewReceipt(ball,now)}
     lastAutoAttempt=pending
@@ -4886,7 +4912,7 @@ local function releaseNow(ball,selected,defenders,now)
     end
     log('REQUEST',evidence)
     local ok,err=pcall(function()
-        local packet,why=PelicanFF3.Packet(shot,false);assert(packet,why);ball.remote:FireServer(table.unpack(packet,1,5))
+        ball.remote:FireServer(table.unpack(packet,1,packet.n))
     end)
     local throwId=controller.history.Shot(shot,selected.player,selected.sample,ok and 'API_ACCEPTED_UNCONFIRMED' or 'AMBIGUOUS_NO_RETRY','AUTO_QB',defenders)
     pending.throwId=throwId
@@ -5043,9 +5069,6 @@ local function tick(now,cachedOnly)
         -- A later authoritative play transition or actual change of equipped
         -- ball/character permits a new attempt, including reuse of the same Tool.
         observePossession(now)
-        if pending and pending.receipt then
-            pending.outcome=PelicanFF3.ObserveReceipt(pending.receipt,now)
-        end
         local ball,why=ready()
         if not ball then resetFieldWait(); releaseChoice(); setGate(why); return end
         if not refreshNativeInputs() then resetFieldWait(); releaseChoice(); setGate('ENGINE_LEAD_CHANGED'); return end
@@ -5432,7 +5455,11 @@ local built,buildError=pcall(function()
     connect(Run.Heartbeat,function()
         if stopped then return end
         local now=os.clock(); frameCalls=0;motionFrame=motionFrame+1
-        local ok,err=pcall(function() controller.league.Update(now);controller.jumpTiming.Observe(now);updateJump(now);driveSequence(now) end)
+        local ok,err=pcall(function()
+            -- Flight observation must survive replaced/missing play state.
+            if pending and pending.receipt then pending.outcome=PelicanFF3.ObserveReceipt(pending.receipt,now) end
+            controller.league.Update(now);controller.jumpTiming.Observe(now);updateJump(now);driveSequence(now)
+        end)
         if not ok then fatalError=clean(err); log('RELEASE_ERROR',err); controller.Stop('RELEASE_SEQUENCE_ERROR'); return end
         local wakeOK,wake=pcall(controller.reactivity.Wake,now)
         if not wakeOK then fatalError=clean(wake);log('MOTION_WATCH_ERROR',wake);controller.Stop('MOTION_WATCH_ERROR');return end
